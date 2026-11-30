@@ -25,4 +25,16 @@ export function utf8Hex(s, max, size, what) {
   if (b.length > max) throw new Error(what + " is too long: " + b.length + " of " + max + " bytes.");
   return Array.from(b, x => x.toString(16).padStart(2, "0")).join("").padEnd(size * 2, "0");
 }
+/** Exact decimal text for a fixed-point integer, and the reverse. */
+export function unitsToText(v, decimals) {
+  const s = v.toString().padStart(decimals + 1, "0"), frac = s.slice(-decimals).replace(/0+$/, "");
+  return s.slice(0, -decimals) + (frac ? "." + frac : "");
+}
+export function parseUnits(text, decimals, what) {
+  const m = /^(\d*)(?:\.(\d*))?$/.exec(String(text).trim().replace(/,/g, ""));
+  if (!m || !(m[1] || m[2]) || (m[2] || "").length > decimals) throw new Error("Enter " + what + " as a number with at most " + decimals + " decimal places.");
+  const v = BigInt((m[1] || "0") + (m[2] || "").padEnd(decimals, "0"));
+  if (v === 0n) throw new Error(what[0].toUpperCase() + what.slice(1) + " must be more than zero.");
+  return v;
+}
 export const eq = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();

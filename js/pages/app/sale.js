@@ -3,6 +3,7 @@ import { fmtUsd } from "../../lib/format.js";
 import { S } from "../../state.js";
 
 export const PRESALE_LIMIT = 5;
+const LEVEL_HOLD = 3600;
 const LEVEL_PRICES = [2000000n, 3000000n, 5000000n, 8000000n];
 
 export const inPresale = sn => !!sn.state && sn.state.now < sn.state.activationTime;
@@ -26,7 +27,7 @@ export function blockedReason(sn, t) {
 
 export function saleBanner(sn) {
   const st = sn.state; if (!st) return "";
-  let title, body;
+  let title, body, action = "";
   if (st.now < st.startTime) { title = "Sale not started"; body = "Opens " + when(st.startTime) + "."; }
   else if (inPresale(sn)) {
     title = "Presale";
@@ -34,7 +35,11 @@ export function saleBanner(sn) {
   } else {
     title = "Open market · level " + st.level + " of 3";
     body = `Unclaimed territories cost ${fmtUsd(st.claimPriceUsd)}. Owned territories can be taken over at their current price.`;
-    if (st.candidateLevel > 0) body += ` Level ${st.candidateLevel} (${fmtUsd(LEVEL_PRICES[st.candidateLevel])}) is pending: it needs another market-cap sample at least 1 hour after the first, taken at the next purchase.`;
+    if (st.candidateLevel > 0) {
+      const wait = st.candidateSince + LEVEL_HOLD - st.now;
+      body += ` Level ${st.candidateLevel} (${fmtUsd(LEVEL_PRICES[st.candidateLevel])}) is pending. ${wait > 0 ? "It can be confirmed in " + duration(wait) + "." : "It's ready: the next purchase or market-cap check confirms it if the market cap still qualifies."}`;
+      if (wait <= 0 && S.account) action = `<button class="btn btn-secondary btn-sm" data-act="checkpoint" ${S.wd.kind !== "idle" ? "disabled" : ""}>Check market cap</button>`;
+    }
   }
-  return `<div class="sale" role="status"><b>${title}</b><span>${body}</span></div>`;
+  return `<div class="sale" role="status"><b>${title}</b><span>${body}</span>${action}</div>`;
 }

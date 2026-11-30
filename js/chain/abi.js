@@ -6,16 +6,21 @@ export const SEL = {
   // VantageTerritories reads
   getState: "1865c57d", getAccount: "fbcbc0f1", getTerritories: "7313dc7d", getOutposts: "08769674",
   quote: "ed1bd76c", token: "fc0c546a", priceSource: "20531bc9", maxPriceAge: "1584410a",
-  FEE_BPS: "bf333f2c", PRICE_STEP_BPS: "e56afd01",
+  FEE_BPS: "bf333f2c", PRICE_STEP_BPS: "e56afd01", owner: "8da5cb5b",
   // VantageTerritories writes
   acquireWithEth: "2dcef7e7", acquireWithToken: "2830a30e", saveOutpost: "47745e12",
   withdrawEth: "a0ef91df", withdrawToken: "ca628c78", claimRewards: "372500ab",
+  // owner actions (checkpoint is open to anyone)
+  setPaused: "16c38b3c", depositReward: "1e2720ff", withdrawBuyback: "ada98ab2", checkpoint: "c2c4c5c1",
   // price source, ERC-20 and the testnet token faucet
-  prices: "d3419bf3", symbol: "95d89b41", balanceOf: "70a08231", allowance: "dd62ed3e",
+  setPrices: "05fefda7",
+  prices: "d3419bf3", totalSupply: "18160ddd", symbol: "95d89b41", balanceOf: "70a08231", allowance: "dd62ed3e",
   approve: "095ea7b3", faucet: "de5f72fd"
 };
 export const TOPIC_ACQUIRED = "0x411ccb252b02b31f51ba2fb1a6462d7cc05225e8569a63aa047b97f52e348a2d";
 export const ERRORS = {
+  "30cd7471": "Only the owner can do this.",
+  "07cc321c": "The contract rejected these settings.",
   "3e817dc8": "You already own this territory.",
   dd64fc0c: "The price moved above your maximum while you were confirming. Review the new price and try again.",
   "949ce241": "The amount sent was below the current price.",

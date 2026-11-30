@@ -4,7 +4,7 @@ import { S } from "./state.js";
 import { refresh, refreshAccount } from "./data/sync.js";
 import { connect, disconnect, ensureChain } from "./wallet/wallet.js";
 import { txError } from "./wallet/errors.js";
-import { cancelFlow, confirmAcquire, faucet, prepareAcquire, saveOutpost, withdraw } from "./wallet/transactions.js";
+import { cancelFlow, checkpoint, confirmAcquire, depositRewards, faucet, prepareAcquire, saveOutpost, setPaused, setTestPrices, withdraw, withdrawBuyback } from "./wallet/transactions.js";
 import { toast } from "./ui/toast.js";
 import { go, route } from "./router.js";
 import { render } from "./render.js";
@@ -46,6 +46,8 @@ document.addEventListener("click", e => {
   else if (a === "cancelflow") { cancelFlow(); S.flow = { kind: "idle" }; render(); }
   else if (a === "withdraw") withdraw(el.dataset.kind);
   else if (a === "faucet") faucet();
+  else if (a === "checkpoint") checkpoint();
+  else if (a === "pause") { const on = el.dataset.value === "1"; if (confirm(on ? "Pause all acquisitions?" : "Resume acquisitions?")) setPaused(on); }
   else if (a === "currency") { cancelFlow(); S.currency = el.dataset.value; S.flow = { kind: "idle" }; render(); }
   else if (a === "retry") { S.snapErr = null; S.loading = true; render(); refresh(); }
   else if (a === "more") { S.actShown += 50; render(); }
@@ -56,6 +58,18 @@ document.addEventListener("submit", async e => {
   const d = new FormData(form), id = form.dataset.outpost;
   if (await saveOutpost(Number(id), Number(d.get("style")), String(d.get("name")).trim(), String(d.get("message")).trim())) { delete S.drafts[id]; render(); }
 });
+const ADMIN = {
+  deposit: d => depositRewards(d.deposit),
+  buyback: d => withdrawBuyback(d.buyback),
+  prices: d => setTestPrices(d.ethUsd, d.tokenUsd)
+};
+document.addEventListener("submit", async e => {
+  const form = e.target.closest("[data-admin]"); if (!form) return;
+  e.preventDefault();
+  const d = Object.fromEntries(new FormData(form));
+  if (await ADMIN[form.dataset.admin]?.(d)) { for (const k in d) delete S.drafts[k]; render(); }
+});
+document.addEventListener("input", e => { if (e.target.closest?.("[data-admin]")) S.drafts[e.target.name] = e.target.value; });
 // Keep unsaved outpost text across the periodic re-render.
 document.addEventListener("input", e => {
   const form = e.target.closest?.("[data-outpost]"); if (form) S.drafts[form.dataset.outpost] = Object.fromEntries(new FormData(form));

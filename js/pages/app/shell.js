@@ -10,15 +10,18 @@ import { sectorPage, sectorsPage } from "./sectors.js";
 import { leaderboardPage } from "./leaderboard.js";
 import { portfolioPage } from "./portfolio.js";
 import { activityPage } from "./activity.js";
+import { adminPage, canAdmin } from "./admin.js";
 
 function walletBtn() {
   if (!S.account) return `<button class="btn btn-primary" data-act="connect">Connect wallet</button>`;
   if (S.chainId !== NET.id) return `<button class="btn btn-warn" data-act="switch">Switch to ${NET.name}</button>`;
   return `<button class="wallet" data-act="disconnect" title="Disconnect ${S.account}"><i></i>${short(S.account)}${S.balance !== null ? `<span class="subtle bal">${fmtEth(S.balance, 4)} ETH</span>` : ""}</button>`;
 }
+const ADMIN_NAV = ["/app/admin", "Admin", '<circle cx="8" cy="8" r="2.5"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4"/>'];
 export function appShell(path, q) {
-  const cur = NAV.find(n => n[0] === "/app" ? path === "/app" : path.startsWith(n[0]));
-  const navHtml = NAV.map(n => { const on = n === cur; return `<a class="it ${on ? "on" : ""}" href="#${n[0]}" ${on ? 'aria-current="page"' : ""}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${n[2]}</svg>${n[1]}</a>`; }).join("");
+  const items = canAdmin() ? [...NAV, ADMIN_NAV] : NAV;
+  const cur = items.find(n => n[0] === "/app" ? path === "/app" : path.startsWith(n[0]));
+  const navHtml = items.map(n => { const on = n === cur; return `<a class="it ${on ? "on" : ""}" href="#${n[0]}" ${on ? 'aria-current="page"' : ""}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${n[2]}</svg>${n[1]}</a>`; }).join("");
   let page;
   if (path === "/app") page = overviewPage();
   else if (path === "/app/map") page = mapPage(q);
@@ -27,6 +30,7 @@ export function appShell(path, q) {
   else if (path === "/app/leaderboard") page = leaderboardPage();
   else if (path === "/app/portfolio") page = portfolioPage();
   else if (path === "/app/activity") page = activityPage();
+  else if (path === "/app/admin") page = adminPage();
   else page = `<div class="page">${empty("Page not found", "", '<a class="btn btn-secondary btn-sm" href="#/app">Overview</a>')}</div>`;
   return `<div class="app">
   ${S.navOpen ? `<div class="overlay" data-act="closenav"></div>` : ""}

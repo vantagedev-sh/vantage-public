@@ -7,7 +7,7 @@ import { connect, discovered } from "./wallet/wallet.js";
 import { render } from "./render.js";
 
 render();
-if (LIVE) { refresh(); setInterval(() => { if (!["prep", "sign", "pending"].includes(S.flow.kind) && S.wd.kind === "idle" && !document.activeElement?.closest?.("[data-outpost]")) refresh(); }, 20000); }
+if (LIVE) { refresh(); setInterval(() => { if (!["prep", "sign", "pending"].includes(S.flow.kind) && S.wd.kind === "idle" && !document.activeElement?.closest?.("[data-outpost],[data-admin]")) refresh(); }, 20000); }
 (async () => {
   try {
     if (localStorage.getItem("vantage.connected") !== "1") return;

@@ -1,8 +1,8 @@
 /* Acquire, withdraw, outpost and faucet transaction flows. */
 import { CONTRACT } from "../config.js";
 import { SEL, TOPIC_ACQUIRED } from "../chain/abi.js";
-import { eq, utf8Hex } from "../lib/format.js";
-import { W, callAt, pad, padAddr, rpc, words } from "../chain/rpc.js";
+import { eq, parseUnits, utf8Hex } from "../lib/format.js";
+import { W, callAt, pad, padAddr, rpc, wAddr, words } from "../chain/rpc.js";
 import { call } from "../chain/rpc.js";
 import { decodeAcquired, readAccount, readMarket } from "../chain/market.js";
 import { S } from "../state.js";
@@ -143,4 +143,34 @@ export function saveOutpost(id, style, name, message) {
   try { data = "0x" + SEL.saveOutpost + pad(id) + pad(style) + utf8Hex(name, 24, 32, "Name") + utf8Hex(message, 80, 96, "Message"); }
   catch (e) { toast("error", "Outpost not saved", e.message); return false; }
   return simpleTx("outpost", { to: CONTRACT, data }, "Outpost saved");
+}
+
+/* ── Owner actions ── */
+const toGame = (kind, args, done) => simpleTx(kind, { to: CONTRACT, data: "0x" + SEL[args[0]] + args.slice(1).map(pad).join("") }, done);
+export const setPaused = value => toGame("pause", ["setPaused", value ? 1 : 0], value ? "Acquisitions paused" : "Acquisitions resumed");
+/** Open to anyone: samples the market cap, which can unlock a price level. */
+export const checkpoint = () => toGame("checkpoint", ["checkpoint"], "Market cap checked");
+
+function invalid(e) { toast("error", "Check the value", e.message); return false; }
+export async function depositRewards(textAmount) {
+  let amount;
+  try { amount = parseUnits(textAmount, 18, "an amount"); } catch (e) { return invalid(e); }
+  try {
+    const [bal, allowed] = await Promise.all([callAt(S.snap.token, SEL.balanceOf, padAddr(S.account)), callAt(S.snap.token, SEL.allowance, padAddr(S.account) + padAddr(CONTRACT))]);
+    if (W(words(bal)[0]) < amount) return invalid(new Error("Your wallet doesn't hold that many tokens."));
+    if (W(words(allowed)[0]) < amount && !await simpleTx("deposit", { to: S.snap.token, data: "0x" + SEL.approve + padAddr(CONTRACT) + pad(amount) }, "Deposit approved")) return false;
+  } catch (e) { return invalid(new Error(txError(e).detail)); }
+  return toGame("deposit", ["depositReward", amount], "Rewards deposited");
+}
+export function withdrawBuyback(textAmount) {
+  let amount;
+  try { amount = parseUnits(textAmount, 18, "an amount"); } catch (e) { return invalid(e); }
+  if (amount > S.snap.state.ethForBuyback) return invalid(new Error("That is more than the contract has set aside."));
+  return toGame("buyback", ["withdrawBuyback", amount], "Buyback ETH withdrawn");
+}
+export async function setTestPrices(ethText, tokenText) {
+  let eth, token;
+  try { eth = parseUnits(ethText, 6, "the ETH price"); token = parseUnits(tokenText, 18, "the token price"); } catch (e) { return invalid(e); }
+  const source = wAddr(words(await call(SEL.priceSource))[0]);
+  return simpleTx("prices", { to: source, data: "0x" + SEL.setPrices + pad(eth) + pad(token) }, "Prices updated");
 }

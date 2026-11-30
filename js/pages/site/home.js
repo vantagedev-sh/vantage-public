@@ -1,7 +1,7 @@
 /* Marketing home page and animated hero. */
 import { SECTOR_META } from "../../data/sectors.js";
-import { fmtEth, label, nextPrice } from "../../lib/format.js";
-import { buildPreview } from "../../data/preview.js";
+import { fmtUsd, label } from "../../lib/format.js";
+import { buildPreview, withUsd } from "../../data/preview.js";
 import { S } from "../../state.js";
 import { legend, srcTag } from "../../ui/components.js";
 import { grid } from "../../ui/grid.js";
@@ -60,7 +60,7 @@ function previewInspect(ps) {
   if (!t) return `<div class="label">Inspect</div><p class="muted" style="margin-top:12px;font-size:13px">Select any tile to read its state. Each tile is one territory inside a market sector, with its own price and ownership history.</p>`;
   const s = ps.sectors[t.sectorId];
   return `<div class="fade"><div class="label">${s.name}</div><div class="mono" style="margin-top:6px;font-size:24px;letter-spacing:-.02em">${label(s.code, t.index)}</div>
-  <dl class="meta mono" style="margin-top:16px;font-size:12px"><div><dt>Status</dt><dd class="${t.owned ? "muted" : "lime"}">${t.owned ? "Owned" : "Available"}</dd></div><div><dt>Price</dt><dd>${fmtEth(t.price)} ETH</dd></div><div><dt>Next price</dt><dd class="muted">${fmtEth(nextPrice(t.price, ps.stepBps))} ETH</dd></div><div><dt>Acquisitions</dt><dd class="muted">${t.count}</dd></div></dl>
+  <dl class="meta mono" style="margin-top:16px;font-size:12px"><div><dt>Status</dt><dd class="${t.owned ? "muted" : "lime"}">${t.owned ? "Owned" : "Available"}</dd></div><div><dt>Price</dt><dd>${fmtUsd(t.priceUsd)}</dd></div><div><dt>Next price</dt><dd class="muted">${fmtUsd(t.priceUsd * BigInt(10000 + ps.stepBps) / 10000n)}</dd></div><div><dt>Acquisitions</dt><dd class="muted">${t.count}</dd></div></dl>
   <a class="btn btn-primary w-full" style="margin-top:24px" href="#/app/map?t=${t.id}">Open in Market Map</a></div>`;
 }
 let heroTimer = null;
@@ -73,7 +73,7 @@ export function startHero() {
     el.innerHTML = `<div class="window"><div class="bar-t"><span class="mono subtle" style="font-size:11px">vantage / market-map</span>${srcTag("preview")}</div>
     <div class="body"><div style="padding:20px">${grid(snap, { interactive: false, variant: "hero", selected: last?.id ?? null })}</div>
     <div class="side"><div><div class="label">Claimed</div><div class="mono tab" style="margin-top:6px;font-size:20px">${owned}<span class="subtle" style="font-size:12px">/${total}</span></div><div class="bar lime" style="margin-top:12px"><i style="width:${owned / total * 100}%"></i></div></div>
-    <div style="flex:1"><div class="label">Latest claim</div>${last ? `<div class="fade" style="margin-top:8px"><div class="mono lime" style="font-size:14px">${last.label}</div><div class="mono subtle" style="font-size:11px">${fmtEth(last.price)} ETH</div></div>` : `<p class="mono faint" style="margin-top:8px;font-size:11px">Waiting…</p>`}
+    <div style="flex:1"><div class="label">Latest claim</div>${last ? `<div class="fade" style="margin-top:8px"><div class="mono lime" style="font-size:14px">${last.label}</div><div class="mono subtle" style="font-size:11px">${fmtUsd(last.priceUsd)}</div></div>` : `<p class="mono faint" style="margin-top:8px;font-size:11px">Waiting…</p>`}
     <div style="margin-top:20px">${snap.sectors.map(s => { const ts = snap.territories.filter(t => t.sectorId === s.id), o = ts.filter(t => t.owned).length; return `<div style="margin-top:8px"><div class="mono subtle" style="display:flex;justify-content:space-between;font-size:10.5px"><span>${s.code}</span><span>${Math.round(o / ts.length * 100)}%</span></div><div class="bar" style="margin-top:4px;height:3px"><i style="width:${o / ts.length * 100}%"></i></div></div>`; }).join("")}</div></div></div></div></div>`;
     if (last) el.querySelector(`[data-tid="${last.id}"]`)?.classList.add("flash");
   };
@@ -84,8 +84,8 @@ export function startHero() {
     if (av.length < 40) { snap = buildPreview(11); last = null; return draw(); }
     seed = (seed * 9301 + 49297) % 233280;
     const p = av[seed % av.length], s = snap.sectors[p.sectorId];
-    last = { id: p.id, label: label(s.code, p.index), price: p.price };
-    snap.territories[p.id] = { ...p, owned: true, count: p.count + 1, price: nextPrice(p.price, snap.stepBps) };
+    last = { id: p.id, label: label(s.code, p.index), priceUsd: p.priceUsd };
+    snap.territories[p.id] = withUsd({ ...p, owned: true, count: p.count + 1 }, p.priceUsd * BigInt(10000 + snap.stepBps) / 10000n);
     draw();
   }, 1800);
 }

@@ -16,13 +16,16 @@ async function readFixed() {
   const tokenAddr = wAddr(words(token)[0]);
   let symbol = "VANTAGE";
   try { const w = words(await callAt(tokenAddr, SEL.symbol)); symbol = text(w.slice(2).join(""), Number(W(w[1]))) || symbol; } catch {}
-  return fixed = { token: tokenAddr, source: wAddr(words(source)[0]), maxPriceAge: Number(W(words(age)[0])), feeBps: Number(W(words(fee)[0])), stepBps: Number(W(words(step)[0])), symbol };
+  // Only the testnet price source has an owner; other sources simply don't answer.
+  let priceOwner = null;
+  try { priceOwner = wAddr(words(await callAt(wAddr(words(source)[0]), SEL.owner))[0]); } catch {}
+  return fixed = { priceOwner, token: tokenAddr, source: wAddr(words(source)[0]), maxPriceAge: Number(W(words(age)[0])), feeBps: Number(W(words(fee)[0])), stepBps: Number(W(words(step)[0])), symbol };
 }
 
 export async function readMarket() {
   const f = await readFixed();
-  const [st, list, outs, px, block] = await Promise.all([
-    call(SEL.getState), call(SEL.getTerritories, pad(0) + pad(TOTAL)), call(SEL.getOutposts, pad(0) + pad(TOTAL)),
+  const [own, supply, st, list, outs, px, block] = await Promise.all([
+    call(SEL.owner), callAt(f.token, SEL.totalSupply), call(SEL.getState), call(SEL.getTerritories, pad(0) + pad(TOTAL)), call(SEL.getOutposts, pad(0) + pad(TOTAL)),
     callAt(f.source, SEL.prices), rpc("eth_getBlockByNumber", ["latest", false])
   ]);
   const s = words(st).map(W), p = words(px).map(W);
@@ -46,6 +49,8 @@ export async function readMarket() {
   const sectors = SECTOR_META.map((m, id) => ({ id, ...m, first: id * SECTOR_SIZE, count: SECTOR_SIZE }));
   return {
     source: "live", sectors, territories, feeBps: f.feeBps, stepBps: f.stepBps, paused: s[10] === 1n, state, token: f.token, symbol: f.symbol,
+    owner: wAddr(words(own)[0]), priceOwner: f.priceOwner, maxPriceAge: f.maxPriceAge, priceUpdatedAt: Number(updatedAt),
+    marketCapUsd: W(words(supply)[0]) * tokenUsd / 10n ** 30n,
     ethUsd, tokenUsd, priceStale: tokenUsd === 0n || Number(updatedAt) > now || now - Number(updatedAt) > f.maxPriceAge
   };
 }

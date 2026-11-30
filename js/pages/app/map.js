@@ -3,7 +3,8 @@ import { LIVE, NET } from "../../config.js";
 import { ago, bps, eq, esc, fmtEth, fmtToken, fmtUsd, label, pct, short } from "../../lib/format.js";
 import { S } from "../../state.js";
 import { SLIPPAGE_BPS, cancelFlow } from "../../wallet/transactions.js";
-import { addr, empty, labelFor, legend, paidText, srcTag, txLink } from "../../ui/components.js";
+import { empty, labelFor, legend, paidText, srcTag, txLink } from "../../ui/components.js";
+import { player } from "../../ui/badges.js";
 import { grid } from "../../ui/grid.js";
 import { cube, cubeControls, cubeLegend } from "../../ui/cube.js";
 import { finder } from "../../ui/finder.js";
@@ -55,11 +56,11 @@ function detailPanel(t) {
   <div style="display:flex;gap:8px;align-items:center"><span class="badge ${!t.owned || mine ? "b-lime" : ""}">${!t.owned ? "Available" : mine ? "Yours" : "Owned"}</span><button class="btn btn-ghost btn-sm" style="padding:0 8px" data-act="clearsel" aria-label="Close details">&times;</button></div></div>
   <div class="dp-b">
     <div class="cells"><div><div class="label">${t.owned ? "Takeover price" : "Price"}</div><div class="v lime">${fmtUsd(t.priceUsd)}</div></div><div><div class="label">After next acquisition</div><div class="v">${fmtUsd(nextUsd(sn, t))}</div></div><div><div class="label">Acquisitions</div><div class="v">${t.count}</div></div><div><div class="label">Price step</div><div class="v">+${bps(sn.stepBps)}</div></div></div>
-    <dl class="meta"><div><dt>In ETH</dt><dd class="mono muted">≈ ${fmtEth(t.price, 6)} ETH</dd></div><div><dt>Owner</dt><dd>${!t.owned ? '<span class="subtle">None</span>' : t.owner ? addr(t.owner) : '<span class="subtle">Sample owner</span>'}</dd></div><div><dt>Sector</dt><dd class="muted">${esc(s?.name || "")} <span class="mono subtle">· ${s?.code}</span></dd></div><div><dt>Territory ID</dt><dd class="mono muted">#${t.id}</dd></div>${t.last ? `<div><dt>Last acquired</dt><dd class="muted">${ago(t.last)}</dd></div>` : ""}${t.owned ? `<div><dt>Seller receives</dt><dd class="mono muted">${bps(10000 - sn.feeBps)} of price</dd></div>` : ""}</dl>
+    <dl class="meta"><div><dt>In ETH</dt><dd class="mono muted">≈ ${fmtEth(t.price, 6)} ETH</dd></div><div><dt>Owner</dt><dd>${!t.owned ? '<span class="subtle">None</span>' : t.owner ? player(t.owner) : '<span class="subtle">Sample owner</span>'}</dd></div><div><dt>Sector</dt><dd class="muted">${esc(s?.name || "")} <span class="mono subtle">· ${s?.code}</span></dd></div><div><dt>Territory ID</dt><dd class="mono muted">#${t.id}</dd></div>${t.last ? `<div><dt>Last acquired</dt><dd class="muted">${ago(t.last)}</dd></div>` : ""}${t.owned ? `<div><dt>Seller receives</dt><dd class="mono muted">${bps(10000 - sn.feeBps)} of price</dd></div>` : ""}</dl>
     <div>${acquireFlow(t, lbl, blockedReason(sn, t), mine)}</div>
     ${outpostSection(t)}
     <section><h3 class="label" style="margin-bottom:10px">Transaction history</h3>${preview ? '<p class="subtle" style="font-size:12.5px">History appears once the contract is live.</p>' : S.evLoading ? '<p class="subtle" style="font-size:12.5px">Loading on-chain history…</p>' : !hist.length ? '<p class="subtle" style="font-size:12.5px">No acquisitions recorded on-chain yet.</p>' :
-      `<ol class="list" style="border:1px solid var(--line);border-radius:6px;overflow:hidden">${hist.slice(0, 12).map(e => `<li style="display:flex;justify-content:space-between;gap:12px;padding:8px 12px;background:var(--ink-850)"><div>${addr(e.buyer)}<div class="subtle" style="font-size:11px">${e.ts ? ago(e.ts) : "Block " + e.block}${e.previousOwner ? " · resale" : " · primary"}</div></div><div class="r"><div class="mono tab" style="font-size:12px">${paidText(e)}</div>${txLink(e.tx)}</div></li>`).join("")}</ol>`}</section>
+      `<ol class="list" style="border:1px solid var(--line);border-radius:6px;overflow:hidden">${hist.slice(0, 12).map(e => `<li style="display:flex;justify-content:space-between;gap:12px;padding:8px 12px;background:var(--ink-850)"><div>${player(e.buyer)}<div class="subtle" style="font-size:11px">${e.ts ? ago(e.ts) : "Block " + e.block}${e.previousOwner ? " · resale" : " · primary"}</div></div><div class="r"><div class="mono tab" style="font-size:12px">${paidText(e)}</div>${txLink(e.tx)}</div></li>`).join("")}</ol>`}</section>
   </div></div>`;
 }
 /* Prices are set in USD. */

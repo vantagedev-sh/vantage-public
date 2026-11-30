@@ -3,7 +3,8 @@ import { LIVE } from "../../config.js";
 import { eq, esc, fmtEth, fmtUsd, label, pct } from "../../lib/format.js";
 import { sectorStats } from "../../data/stats.js";
 import { S } from "../../state.js";
-import { addr, bar, empty, legend, notDeployed, srcTag, stat } from "../../ui/components.js";
+import { bar, empty, legend, notDeployed, srcTag, stat } from "../../ui/components.js";
+import { player } from "../../ui/badges.js";
 import { grid } from "../../ui/grid.js";
 import { activityList, snapOrLoading } from "./shared.js";
 
@@ -29,7 +30,7 @@ export function sectorPage(slug) {
     <div class="panel"><div class="panel-h" style="flex-wrap:wrap"><h2>Territory overview</h2>${legend(!!S.account && live)}</div><div style="padding:20px" data-sectormap="${s.slug}">${grid(sn, { sectorIds: [s.id] })}</div></div>
     <div class="stack">
       <div class="panel"><div class="panel-h"><h2>Ownership distribution</h2></div>${!live ? notDeployed("Ownership distribution") : !st.dist.length ? empty("No holders yet", "Every territory in this sector is still available.") :
-        `<ul style="list-style:none;padding:20px">${st.dist.slice(0, 8).map(d => `<li style="margin-bottom:12px"><div style="display:flex;justify-content:space-between">${addr(d.account)}<span class="mono tab" style="font-size:12px">${d.count} <span class="subtle">· ${pct(d.count, st.total)}</span></span></div><div style="margin-top:6px">${bar(d.count, st.dist[0].count, eq(d.account, S.account))}</div></li>`).join("")}</ul>`}</div>
+        `<ul style="list-style:none;padding:20px">${st.dist.slice(0, 8).map(d => `<li style="margin-bottom:12px"><div style="display:flex;justify-content:space-between">${player(d.account)}<span class="mono tab" style="font-size:12px">${d.count} <span class="subtle">· ${pct(d.count, st.total)}</span></span></div><div style="margin-top:6px">${bar(d.count, st.dist[0].count, eq(d.account, S.account))}</div></li>`).join("")}</ul>`}</div>
       <div class="panel"><div class="panel-h"><div class="l"><h2>Most contested</h2><span class="subtle" style="font-size:11.5px">by current price</span></div></div>${!ranked.length ? empty("Nothing contested yet", "Territories rank here once they've changed hands.") :
         `<ol class="list">${ranked.map((t, i) => `<li style="display:flex;align-items:center;gap:12px;padding:10px 16px"><span class="mono subtle" style="width:16px;font-size:11px">${i + 1}</span><a class="mono" style="flex:1;font-size:12.5px" href="#/app/map?t=${t.id}">${label(s.code, t.index)}</a><span class="mono subtle" style="font-size:11.5px">${t.count}×</span><span class="mono tab r" style="width:112px;font-size:12px">${fmtEth(t.price)} ETH</span></li>`).join("")}</ol>`}</div>
     </div>

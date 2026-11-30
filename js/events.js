@@ -11,6 +11,7 @@ import { render } from "./render.js";
 import { showFace, toggleSpin } from "./ui/cube.js";
 import { closeDialog, confirmDialog, dialogOpen } from "./ui/dialog.js";
 import { codeOf, findTerritory, randomOpen } from "./ui/finder.js";
+import { billboard } from "./data/social.js";
 import { activityCsv } from "./data/admin.js";
 import { CONTRACT } from "./config.js";
 import { rpc } from "./chain/rpc.js";
@@ -81,8 +82,13 @@ function selectOnHome(id, fromHero) {
   else if (matchMedia("(max-width: 1023px)").matches) scrollToId("inspect");
 }
 document.addEventListener("click", e => {
-  const el = e.target.closest("[data-act],[data-tile],[data-scroll],[data-href],[data-metric],[data-filter]");
+  const el = e.target.closest("[data-act],[data-tile],[data-scroll],[data-href],[data-metric],[data-filter],[data-board]");
   if (!el) return;
+  if (el.dataset.board) {
+    const id = Number(el.dataset.board), home = el.closest("[data-home]");
+    if (home) selectOnHome(id, home.dataset.home === "hero"); else go("/app/map?t=" + id);
+    return;
+  }
   if (el.dataset.scroll) {
     const id = el.dataset.scroll, { path } = route();
     const target = ["product", "markets", "how"].includes(id) ? "/" : "/docs";
@@ -130,6 +136,7 @@ document.addEventListener("click", e => {
   else if (a === "withdrawcreator") withdrawCreatorShare();
   else if (a === "setrewarder") askSetRewarder();
   else if (a === "flush") flushHolderEth();
+  else if (a === "copylink") navigator.clipboard?.writeText(location.href).then(() => toast("success", "Profile link copied", "", 2500), () => toast("error", "Couldn't copy", "Copy the address from your browser's address bar."));
   else if (a === "copy") navigator.clipboard?.writeText(el.dataset.text).then(() => toast("success", "Address copied", "", 2500), () => toast("error", "Couldn't copy", "Select the address and copy it yourself."));
   else if (a === "random") {
     const where = el.dataset.where, id = randomOpen(where === "home" ? S.homeSel : S.selected);
@@ -195,10 +202,14 @@ document.addEventListener("mouseover", e => {
   const tr = S.snap.territories[+t.dataset.tile], s = S.snap.sectors[tr.sectorId], cr = c.getBoundingClientRect(), r = t.getBoundingClientRect();
   const tip = document.createElement("div"); tip.className = "tip";
   tip.style.left = (r.left - cr.left + r.width / 2) + "px"; tip.style.top = (r.top - cr.top) + "px";
-  tip.innerHTML = `<div><span>${label(s.code, tr.index)}</span><span class="faint"> / </span><span class="${tr.owned ? "muted" : "lime"}">${tr.owned ? "Owned" : "Available"}</span><div class="subtle">${tr.priceUsd !== undefined ? fmtUsd(tr.priceUsd) + " · " : ""}${fmtEth(tr.price)} ETH</div></div>`;
+  tip.innerHTML = `<div><span>${label(s.code, tr.index)}</span><span class="faint"> / </span><span class="${tr.owned ? "muted" : "lime"}">${tr.owned ? "Owned" : "Available"}</span><div class="subtle">${tr.priceUsd !== undefined ? fmtUsd(tr.priceUsd) + " · " : ""}${fmtEth(tr.price)} ETH</div>${tipBoard(tr)}</div>`;
   c.appendChild(tip);
 });
 
+function tipBoard(t) {
+  const b = billboard(t);
+  return b && (b.name || b.message) ? `<div class="tip-bb">${b.name ? `<b>${esc(b.name)}</b>` : ""}${b.message ? `<span>${esc(b.message)}</span>` : ""}</div>` : "";
+}
 window.addEventListener("scroll", onScrollNav, { passive: true });
 let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (route().path.startsWith("/app")) render(); }, 150); });
 window.addEventListener("hashchange", () => { closeDialog(); render(); });

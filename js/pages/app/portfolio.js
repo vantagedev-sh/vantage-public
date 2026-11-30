@@ -23,7 +23,7 @@ function balances(sn, a) {
   </div></div>`;
 }
 export function portfolioPage() {
-  const head = `<div class="intro"><div><h2>Portfolio</h2><p>Holdings for the connected wallet, read from contract state and on-chain events.</p></div>${srcTag(LIVE ? "live" : "unconfigured")}</div>`;
+  const head = `<div class="intro"><div><h2>Portfolio</h2><p>Holdings for the connected wallet, read from contract state and on-chain events.</p></div><div style="display:flex;gap:8px;align-items:center">${LIVE && S.account ? `<a class="btn btn-secondary btn-sm" href="#/app/profile/${S.account}">My profile &amp; badges</a>` : ""}${srcTag(LIVE ? "live" : "unconfigured")}</div></div>`;
   if (!LIVE) return `<div class="page">${head}<div class="panel">${notDeployed("Your portfolio")}</div></div>`;
   if (!S.account) return `<div class="page">${head}<div class="panel">${empty("Connect a wallet", "Your holdings, cost basis and balances are read from the contract for the connected address.", '<button class="btn btn-primary" data-act="connect">Connect wallet</button>')}</div></div>`;
   const w = snapOrLoading(); if (w) return w;

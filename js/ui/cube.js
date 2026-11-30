@@ -3,6 +3,7 @@
 import { eq, esc, fmtEth, fmtUsd, label } from "../lib/format.js";
 import { S } from "../state.js";
 import { shade, tint } from "./grid.js";
+import { billboard, billboards } from "../data/social.js";
 
 const PERSPECTIVE = 1400, TILT = -16, TURN = -20, SPIN = 7; // degrees, degrees, degrees per second
 const cubes = new Map();
@@ -21,16 +22,33 @@ export function showFace(id, face) {
 }
 export function toggleSpin(id) { const c = stateOf(id); c.spin = !c.spin; c.goal = null; c.hold = 0; return c.spin; }
 
-function tile(s, t, selected) {
-  const cls = "tile " + shade(t) + (t.owned ? " own" : "") + (t.id === selected ? " sel" : "");
+function tile(s, t, selected, highlight) {
+  const b = billboard(t), initial = b?.name ? Array.from(b.name)[0] : "";
+  const cls = "tile " + shade(t) + (t.owned ? " own" : "") + (t.id === selected ? " sel" : "") + (b && (b.name || b.message) ? " bb" : "") + (highlight && eq(t.owner, highlight) ? " hl" : "");
   const status = !t.owned ? "available" : eq(t.owner, S.account) ? "owned by you" : "owned";
   const price = t.priceUsd !== undefined ? fmtUsd(t.priceUsd) : fmtEth(t.price) + " ETH";
   const tabbable = selected !== null && Math.floor(selected / s.count) === s.id ? t.id === selected : t.index === 0;
-  return `<span class="cell"><button class="hit" data-tile="${t.id}" data-idx="${t.index}" data-cols="8" tabindex="${tabbable ? 0 : -1}" aria-label="${label(s.code, t.index)}, ${status}, ${price}" aria-pressed="${t.id === selected}"></button><i class="${cls}" ${tint(t)}></i></span>`;
+  return `<span class="cell"><button class="hit" data-tile="${t.id}" data-idx="${t.index}" data-cols="8" tabindex="${tabbable ? 0 : -1}" aria-label="${label(s.code, t.index)}, ${status}, ${price}" aria-pressed="${t.id === selected}"></button><i class="${cls}" ${tint(t)}>${esc(initial)}</i></span>`;
 }
 
+const ROTATE = 4000;
+/* Each billboard on a face takes the strip in turn, so all get the same time. */
+function board(snap, s) {
+  const list = billboards(snap.territories.filter(t => t.sectorId === s.id));
+  if (!list.length) return `<div class="cf-board vacant">Your billboard here · claim a ${s.code} tile</div>`;
+  const on = Math.floor(Date.now() / ROTATE) % list.length;
+  return `<div class="cf-board" data-boards>${list.map((x, i) => `<span class="${i === on ? "on" : ""}" data-board="${x.t.id}"><b>${label(s.code, x.t.index)}</b> ${esc(x.b.name || x.b.message)}${x.b.name && x.b.message ? ` <em>${esc(x.b.message)}</em>` : ""}</span>`).join("")}</div>`;
+}
+setInterval(() => {
+  const turn = Math.floor(Date.now() / ROTATE);
+  document.querySelectorAll("[data-boards]").forEach(el => {
+    if (el.matches(":hover")) return; // don't swap it while someone is reading or clicking
+    [...el.children].forEach((c, i) => c.classList.toggle("on", i === turn % el.children.length));
+  });
+}, 1000);
+
 /** `face` (a sector id or null) and `selected` (a territory id or null) turn the cube when they change. */
-export function cube(snap, { id, selected = null, face = null, filter = "all" } = {}) {
+export function cube(snap, { id, selected = null, face = null, filter = "all", highlight = null } = {}) {
   const c = stateOf(id);
   const picked = selected !== null ? snap.territories[selected] : null;
   if (selected !== c.selected) { c.selected = selected; if (picked) showFace(id, picked.sectorId); }
@@ -38,10 +56,10 @@ export function cube(snap, { id, selected = null, face = null, filter = "all" } 
   const owned = snap.territories.filter(t => t.owned).length;
   const sides = snap.sectors.slice(0, 4).map(s => {
     const tiles = snap.territories.filter(t => t.sectorId === s.id), n = tiles.filter(t => t.owned).length;
-    return `<div class="cube-face side" data-side="${s.id}"><div class="cf-h"><span><b>${s.code}</b> ${esc(s.name)}</span><span>${n}/${s.count}</span></div><div class="cf-grid" role="group" aria-label="${esc(s.name)} territories">${tiles.map(t => tile(s, t, selected)).join("")}</div></div>`;
+    return `<div class="cube-face side" data-side="${s.id}"><div class="cf-h"><span><b>${s.code}</b> ${esc(s.name)}</span><span>${n}/${s.count}</span></div><div class="cf-grid" role="group" aria-label="${esc(s.name)} territories">${tiles.map(t => tile(s, t, selected, highlight)).join("")}</div>${board(snap, s)}</div>`;
   }).join("");
   const cap = (side, title, value, note) => `<div class="cube-face cap" data-side="${side}" aria-hidden="true"><div class="cap-in"><span>${title}</span><b>${value}</b><span>${note}</span></div></div>`;
-  return `<div class="cube-stage show-${filter}" data-cube-stage="${id}">
+  return `<div class="cube-stage show-${highlight ? "highlight" : filter}" data-cube-stage="${id}">
     <div class="holo" aria-hidden="true"><span class="ring r1"></span><span class="ring r2"></span><span class="floor"></span></div>
     <div class="cube-scene"><div class="cube" data-cube="${id}">${sides}${cap("top", "VANTAGE", owned + "/" + snap.territories.length, "territories owned")}${cap("bottom", "OPEN", snap.territories.length - owned, "still available")}</div></div>
     <div class="cube-hint" aria-hidden="true">Drag to rotate · select a tile</div></div>`;

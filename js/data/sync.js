@@ -1,7 +1,7 @@
 /* Refreshes on-chain data into state. */
 import { LIVE } from "../config.js";
 import { rpc } from "../chain/rpc.js";
-import { readAccount, readAdmin, readEvents, readMarket } from "../chain/market.js";
+import { readAccount, readAdmin, readEvents, readFounders, readMarket } from "../chain/market.js";
 import { S } from "../state.js";
 import { render } from "../render.js";
 
@@ -11,6 +11,8 @@ export async function refresh() {
   S.loading = false; render();
   try { S.events = await readEvents(); S.evErr = null; } catch (e) { S.evErr = e; }
   S.evLoading = false;
+  // Everyone who ever bought, plus the connected wallet and any profile being viewed.
+  if (S.snap) try { S.founders = await readFounders([...S.events.map(e => e.buyer), ...(S.account ? [S.account] : []), ...(location.hash.match(/0x[0-9a-fA-F]{40}/g) || [])], S.snap.state.now >= S.snap.state.activationTime); } catch {}
   await refreshAccount();
   render();
 }

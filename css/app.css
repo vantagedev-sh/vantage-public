@@ -83,3 +83,19 @@ dl.meta>div{display:flex;justify-content:space-between;gap:16px;font-size:12.5px
 .b-bad{color:var(--down);border-color:rgba(240,113,107,.5)}
 .copyrow{display:inline-flex;align-items:center;gap:6px}
 .countdown{font-family:var(--mono);color:var(--fg);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* Competition, badges and profiles */
+.race-head{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:space-between;font-size:12.5px;margin-bottom:12px}
+.races{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px}
+.race{border:1px solid var(--line);border-radius:10px;background:var(--ink-900);padding:16px;min-width:0}
+.race.lead{border-color:rgba(198,244,50,.5);box-shadow:0 0 30px -12px rgba(198,244,50,.45)}
+.race header{display:flex;gap:10px;align-items:baseline;font-size:13px}.race header b{font:500 11px var(--mono);color:#6EE7FF;margin-right:4px}
+.race .place{font:500 20px var(--mono)}.race.lead .place{color:var(--lime)}
+.race dl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}.race dt{font-size:10.5px;color:var(--fg-subtle)}.race dd{font:15px var(--mono);margin-top:2px}
+.race .meter{height:4px;margin-top:12px;border-radius:2px;background:rgba(110,231,255,.1);overflow:hidden}.race .meter i{display:block;height:100%;background:linear-gradient(90deg,#2B8CAA,#8BE9FF)}
+.race ol{list-style:none;margin-top:12px;display:grid;gap:6px;font-size:12px}.race li{display:flex;gap:10px;align-items:center}.race .who{flex:1;min-width:0}
+.fmark{margin-left:5px;color:var(--warn);font-size:11px}
+.badges{list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:12px}
+.bdg{display:flex;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line-strong);border-radius:8px;background:var(--ink-850)}
+.bdg i{font-style:normal;font-size:20px;color:#6EE7FF;width:26px;text-align:center}.bdg b{display:block;font-size:13px;font-weight:500}.bdg span{display:block;font-size:11.5px;color:var(--fg-subtle);line-height:1.4}
+.bdg-founder{border-color:rgba(232,180,76,.55);background:rgba(232,180,76,.08)}.bdg-founder i{color:var(--warn)}

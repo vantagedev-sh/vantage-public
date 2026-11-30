@@ -3,10 +3,13 @@ import { LIVE, NET } from "../../config.js";
 import { SECTOR_META } from "../../data/sectors.js";
 import { ago, esc, fmtEth, fmtUsd, label, pct } from "../../lib/format.js";
 import { S } from "../../state.js";
-import { addr, srcTag } from "../../ui/components.js";
+import { srcTag } from "../../ui/components.js";
+import { player } from "../../ui/badges.js";
 import { cube, cubeControls, cubeLegend } from "../../ui/cube.js";
 import { finder } from "../../ui/finder.js";
 import { outpostCard } from "../app/outpost.js";
+import { billboard, billboards } from "../../data/social.js";
+import { competition } from "../app/competition.js";
 import { purchasePanel } from "../app/map.js";
 import { inPresale, saleBanner } from "../app/sale.js";
 
@@ -31,6 +34,7 @@ function ticker() {
   if (sn.state) items.push(inPresale(sn) ? `Presale open · <b>${fmtUsd(sn.state.claimPriceUsd)}</b> per territory` : `Open market · level <b>${sn.state.level}</b>`);
   if (sn.source === "live") S.events.slice(0, 8).forEach(e => { const s = sn.sectors[e.sectorId]; items.push(`<b>${label(s.code, e.territoryId - s.first)}</b> ${e.previousOwner ? "taken over" : "claimed"} · ${fmtUsd(e.priceUsd)}${e.ts ? " · " + ago(e.ts) : ""}`); });
   sn.sectors.forEach(s => { const n = sn.territories.filter(t => t.sectorId === s.id && t.owned).length; items.push(`${esc(s.name)} <b>${n}/${s.count}</b> owned`); });
+  if (sn.source === "live") billboards(sn.territories).slice(0, 6).forEach(x => items.splice(2, 0, `Billboard ${label(sn.sectors[x.t.sectorId].code, x.t.index)} <b>${esc(x.b.name || x.b.message)}</b>`));
   while (items.length < 10) items.push(...items.slice(0, 10 - items.length));
   const row = items.map(i => `<span>${i}</span>`).join("");
   // The negative delay keeps the strip moving smoothly when the page is redrawn.
@@ -46,8 +50,8 @@ function inspector() {
   }
   const s = sn.sectors[t.sectorId], next = t.priceUsd * BigInt(10000 + sn.stepBps) / 10000n;
   return `<div class="fade"><div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start"><div><div class="label">${esc(s.name)}</div><div class="mono" style="margin-top:4px;font-size:26px;letter-spacing:-.02em">${label(s.code, t.index)}</div></div><button class="btn btn-ghost btn-sm" style="padding:0 8px" data-act="clearhome" aria-label="Clear selection">&times;</button></div>
-  <dl class="meta mono" style="margin-top:14px;font-size:12px"><div><dt>Status</dt><dd class="${t.owned ? "muted" : "lime"}">${t.owned ? "Owned" : "Available"}</dd></div><div><dt>Owner</dt><dd>${!t.owned ? "None" : t.owner ? addr(t.owner) : "Sample owner"}</dd></div><div><dt>${t.owned ? "Takeover price" : "Price"}</dt><dd>${fmtUsd(t.priceUsd)}</dd></div><div><dt>In ETH</dt><dd class="muted">≈ ${fmtEth(t.price, 6)} ETH</dd></div><div><dt>Next price</dt><dd class="muted">${fmtUsd(next)}</dd></div><div><dt>Acquisitions</dt><dd class="muted">${t.count}</dd></div></dl>
-  ${t.outpost ? `<div style="margin-top:14px">${outpostCard(t.outpost)}</div>` : ""}
+  <dl class="meta mono" style="margin-top:14px;font-size:12px"><div><dt>Status</dt><dd class="${t.owned ? "muted" : "lime"}">${t.owned ? "Owned" : "Available"}</dd></div><div><dt>Owner</dt><dd>${!t.owned ? "None" : t.owner ? player(t.owner) : "Sample owner"}</dd></div><div><dt>${t.owned ? "Takeover price" : "Price"}</dt><dd>${fmtUsd(t.priceUsd)}</dd></div><div><dt>In ETH</dt><dd class="muted">≈ ${fmtEth(t.price, 6)} ETH</dd></div><div><dt>Next price</dt><dd class="muted">${fmtUsd(next)}</dd></div><div><dt>Acquisitions</dt><dd class="muted">${t.count}</dd></div></dl>
+  ${billboard(t) && !billboard(t).hidden ? `<div style="margin-top:14px">${outpostCard(billboard(t))}</div>` : ""}
   <div style="margin-top:18px">${purchasePanel(t)}</div>
   <a class="btn btn-ghost btn-sm w-full" style="margin-top:12px" href="#/app/map?t=${t.id}">Open in Market Map</a></div>`;
 }
@@ -86,6 +90,12 @@ export function homePage() {
     <div class="reveal"><p class="label">Product</p><h2 class="h2" style="max-width:640px">Every sector is a board. Every tile is a position you can hold.</h2></div>
     <div class="pillars">${P.map(p => `<article class="reveal"><div style="display:flex;justify-content:space-between;align-items:center"><span class="mono subtle" style="font-size:11px">${p[0]}</span>${glyph(p[3])}</div><h3>${p[1]}</h3><p>${p[2]}</p></article>`).join("")}</div>
   </div></section>
+
+  ${LIVE ? `<section class="sec" id="battle"><div class="wrap in">
+    <div class="reveal" style="margin-bottom:28px"><p class="label">Sector competition</p><h2 class="h2" style="max-width:640px">Pick a side. Build it up. Take the week.</h2></div>
+    ${competition()}
+    <p style="margin-top:20px"><a class="btn btn-secondary" href="#/app/leaderboard">Full leaderboard</a></p>
+  </div></section>` : ""}
 
   <section class="sec" id="how"><div class="wrap in howg">
     <div class="reveal"><p class="label">How it works</p><h2 class="h2">From wallet to position in five steps.</h2><p class="muted" style="margin-top:20px;max-width:380px">Each acquisition steps the territory's price up. Holders are paid by the next buyer, minus a 5% fee that mostly funds holder rewards, so ground worth holding becomes ground worth contesting.</p></div>

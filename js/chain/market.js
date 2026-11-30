@@ -72,6 +72,16 @@ export async function readAdmin(snap) {
   return { treasury: wAddr(words(treasury)[0]), source: f.source, eth, token: W(words(token)[0]), priceOwnerEth };
 }
 
+/* A founder is any wallet with a presale claim. The counter never goes down, so "yes" is permanent,
+   and "no" is permanent once the presale is over. */
+const founderCache = new Map();
+export async function readFounders(wallets, presaleOver) {
+  const todo = [...new Set(wallets.map(a => a.toLowerCase()))].filter(a => { const c = founderCache.get(a); return !c || (!c.yes && !c.final); });
+  for (let i = 0; i < todo.length; i += 20)
+    await Promise.all(todo.slice(i, i + 20).map(async a => founderCache.set(a, { yes: W(words(await call(SEL.presaleClaims, padAddr(a)))[0]) > 0n, final: presaleOver })));
+  return new Map([...founderCache].map(([a, c]) => [a, c.yes]));
+}
+
 export async function readAccount(account, token) {
   const a = padAddr(account);
   const [acct, bal] = await Promise.all([call(SEL.getAccount, a), callAt(token, SEL.balanceOf, a)]);
@@ -105,8 +115,13 @@ async function scan() {
     from = to + 1n;
   }
   out.sort((a, b) => a.block === b.block ? b.logIndex - a.logIndex : a.block > b.block ? -1 : 1);
-  const missing = [...new Set(out.slice(0, 120).map(e => e.block))].filter(bn => !stamps.has(bn));
-  await Promise.all(missing.map(async bn => { const b = await rpc("eth_getBlockByNumber", ["0x" + bn.toString(16), false]); stamps.set(bn, Number(BigInt(b.timestamp))); }));
+  // Times are needed for the newest 120 events, and for everything in the past week.
+  const latest = await rpc("eth_getBlockByNumber", ["0x" + head.toString(16), false]), weekAgo = Number(BigInt(latest.timestamp)) - 7 * 86400;
+  for (let i = 0; i < out.length && i < 1500; i += 20) {
+    const missing = [...new Set(out.slice(i, i + 20).map(e => e.block))].filter(bn => !stamps.has(bn));
+    await Promise.all(missing.map(async bn => { const b = await rpc("eth_getBlockByNumber", ["0x" + bn.toString(16), false]); stamps.set(bn, Number(BigInt(b.timestamp))); }));
+    if (i + 20 >= 120 && stamps.get(out[Math.min(out.length, i + 20) - 1].block) < weekAgo) break;
+  }
   out.forEach(e => e.ts = stamps.get(e.block) ?? null);
   history = { to: head, logs: out };
   return out;

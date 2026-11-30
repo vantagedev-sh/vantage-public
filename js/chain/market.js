@@ -1,5 +1,5 @@
 /* Contract reads: market snapshot, token details and acquisition events. */
-import { CONTRACT, DEPLOY_BLOCK } from "../config.js";
+import { CONTRACT, DEPLOY_BLOCK, ROUTER } from "../config.js";
 import { SEL, TOPIC_ACQUIRED } from "./abi.js";
 import { SECTOR_META, SECTOR_SIZE } from "../data/sectors.js";
 import { usdToWei } from "../lib/format.js";
@@ -29,6 +29,7 @@ export async function readMarket() {
     callAt(f.source, SEL.prices), rpc("eth_getBlockByNumber", ["latest", false])
   ]);
   const s = words(st).map(W), p = words(px).map(W);
+  const router = ROUTER ? await readRouter().catch(() => null) : null;
   const [ethUsd, tokenUsd, updatedAt] = p;
   if (ethUsd === 0n) throw new Error("The contract's price source reports no ETH price.");
   const now = Number(BigInt(block.timestamp));
@@ -48,7 +49,7 @@ export async function readMarket() {
   }
   const sectors = SECTOR_META.map((m, id) => ({ id, ...m, first: id * SECTOR_SIZE, count: SECTOR_SIZE }));
   return {
-    source: "live", sectors, territories, feeBps: f.feeBps, stepBps: f.stepBps, paused: s[10] === 1n, state, token: f.token, symbol: f.symbol,
+    router, source: "live", sectors, territories, feeBps: f.feeBps, stepBps: f.stepBps, paused: s[10] === 1n, state, token: f.token, symbol: f.symbol,
     owner: wAddr(words(own)[0]), priceOwner: f.priceOwner, maxPriceAge: f.maxPriceAge, priceUpdatedAt: Number(updatedAt),
     marketCapUsd: W(words(supply)[0]) * tokenUsd / 10n ** 30n,
     ethUsd, tokenUsd, priceStale: tokenUsd === 0n || Number(updatedAt) > now || now - Number(updatedAt) > f.maxPriceAge
@@ -60,6 +61,23 @@ function decodeOutpost(w) {
   const name = text(w[1]), message = text(w[2] + w[3] + w[4]), style = Number(W(w[0]));
   // An accent on its own counts. All zeros means nothing is saved (which also looks like plain Lime).
   return name || message || style ? { style, name, message } : null;
+}
+
+/* The Pons fee reward contract. Balances include ETH that has arrived but isn't split yet. */
+async function readRouter() {
+  const num = (to, sel, args) => callAt(to, sel, args).then(h => W(words(h)[0]));
+  const adr = (to, sel) => callAt(to, sel).then(h => wAddr(words(h)[0]));
+  const [bps, holderEth, creatorEth, totalReceived, totalSpent, totalRewarded] = await Promise.all(
+    [SEL.holderBps, SEL.holderEth, SEL.creatorEth, SEL.totalEthReceived, SEL.totalEthSpent, SEL.totalRewarded].map(s => num(ROUTER, s)));
+  const [creator, operator, escrow, buyer, rewarder] = await Promise.all([adr(ROUTER, SEL.creator), adr(ROUTER, SEL.operator), adr(ROUTER, SEL.escrow), adr(ROUTER, SEL.buyer), adr(CONTRACT, SEL.rewarder)]);
+  const [balance, inEscrow] = await Promise.all([rpc("eth_getBalance", [ROUTER, "latest"]).then(BigInt), num(escrow, SEL.balanceOf, padAddr(ROUTER))]);
+  const unsplit = balance - holderEth - creatorEth, toHolders = unsplit * bps / 10000n;
+  const holderAvailable = holderEth + toHolders;
+  // Only the test buyer can give a quote; a real market adapter may not.
+  let quote = 0n, quoteable = true;
+  try { quote = await num(buyer, SEL.amountFor, pad(holderAvailable)); } catch { quoteable = false; }
+  return { address: ROUTER, holderBps: Number(bps), holderAvailable, creatorAvailable: creatorEth + unsplit - toHolders, unsplit, inEscrow,
+    totalReceived: totalReceived + unsplit, totalSpent, totalRewarded, creator, operator, escrow, buyer, rewarder, quote, quoteable };
 }
 
 /* Extra figures only the Admin page needs. */

@@ -145,6 +145,34 @@ export function saveOutpost(id, style, name, message) {
   return simpleTx("outpost", { to: CONTRACT, data }, "Outpost saved");
 }
 
+/* ── Pons fee rewards ── */
+const toRouter = (kind, args, done) => simpleTx(kind, { to: S.snap.router.address, data: "0x" + SEL[args[0]] + args.slice(1).map(a => pad(a)).join("") }, done);
+export const setRewarder = () => simpleTx("setRewarder", { to: CONTRACT, data: "0x" + SEL.setRewarder + padAddr(S.snap.router.address) }, "Reward contract approved");
+export const collectFees = () => toRouter("collect", ["collect"], "Fees claimed and split");
+export const withdrawCreatorShare = () => toRouter("withdrawCreator", ["withdrawCreator"], "Your share was withdrawn");
+export const setHolderShare = bps => toRouter("share", ["setHolderBps", bps], "Owners' share changed");
+export async function buyRewards(ethText, minText) {
+  const r = S.snap.router;
+  let amount, min;
+  try {
+    amount = parseUnits(ethText, 18, "the ETH amount");
+    if (amount > r.holderAvailable) throw new Error("That is more than is set aside for owner rewards.");
+    if (String(minText || "").trim()) min = parseUnits(minText, 18, "the minimum");
+  } catch (e) { return invalid(e); }
+  if (min === undefined) {
+    if (!r.quoteable) return invalid(new Error("Enter the minimum number of tokens to accept."));
+    // A fresh quote, minus 1% room for the price to move.
+    try { min = W(words(await callAt(r.buyer, SEL.amountFor, pad(amount)))[0]) * 99n / 100n; } catch (e) { return invalid(new Error(txError(e).detail)); }
+  }
+  return toRouter("buy", ["buyAndReward", amount, min], "Rewards bought and deposited");
+}
+export function simulateFees(ethText) {
+  let value;
+  try { value = parseUnits(ethText, 18, "the ETH amount"); } catch (e) { return invalid(e); }
+  const r = S.snap.router;
+  return simpleTx("simulate", { to: r.escrow, data: "0x" + SEL.credit + padAddr(r.address), value: hex(value) }, "Test fees added");
+}
+
 /* ── Owner actions ── */
 const toGame = (kind, args, done) => simpleTx(kind, { to: CONTRACT, data: "0x" + SEL[args[0]] + args.slice(1).map(pad).join("") }, done);
 export const transferOwnership = to => simpleTx("transfer", { to: CONTRACT, data: "0x" + SEL.transferOwnership + padAddr(to) }, "Ownership transferred");

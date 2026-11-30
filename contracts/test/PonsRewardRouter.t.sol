@@ -33,6 +33,16 @@ contract ReenteringBuyer is ITokenBuyer {
     }
 }
 
+contract BrokenEscrow is IFeeEscrow {
+    function balanceOf(address) external pure returns (uint256) {
+        return 1;
+    }
+
+    function claim() external pure {
+        revert("down");
+    }
+}
+
 contract PonsRewardRouterTest {
     Vm private constant vm = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
 
@@ -168,6 +178,74 @@ contract PonsRewardRouterTest {
         eq(game.earned(ALICE), 0);
         vm.warp(game.activationTime() + 12 hours);
         near(game.earned(ALICE), 6_000_000e18, 1e9);
+    }
+
+    // ───────── admin-controlled share ─────────
+    function setShare(uint256 bps) internal {
+        vm.prank(CREATOR);
+        router.setHolderBps(bps);
+    }
+
+    function testNewShareAppliesToLaterFeesOnly() public {
+        payFees(router, 1 ether);
+        setShare(6000);
+        eq(router.holderEth(), 0.3 ether); // unchanged
+        payFees(router, 1 ether);
+        eq(router.holderEth(), 0.9 ether);
+        eq(router.creatorEth(), 1.1 ether);
+    }
+
+    function testUnsyncedAndEscrowedFeesKeepTheOldShare() public {
+        payable(address(router)).transfer(1 ether); // arrived, not yet split
+        escrow.credit{value: 1 ether}(address(router)); // waiting to be claimed
+        setShare(0);
+        eq(router.holderEth(), 0.6 ether);
+        eq(router.creatorEth(), 1.4 ether);
+        eq(escrow.balanceOf(address(router)), 0);
+    }
+
+    function testLoweringShareCannotTakeHolderMoney() public {
+        payFees(router, 1 ether);
+        setShare(0);
+        vm.prank(CREATOR);
+        router.withdrawCreator();
+        eq(CREATOR.balance, 0.7 ether);
+        eq(router.holderEth(), 0.3 ether);
+        eq(address(router).balance, 0.3 ether);
+    }
+
+    function testShareLimitsZeroAndHundred() public {
+        setShare(10_000);
+        payFees(router, 1 ether);
+        eq(router.holderEth(), 1 ether);
+        setShare(0);
+        payFees(router, 1 ether);
+        eq(router.holderEth(), 1 ether);
+        eq(router.creatorEth(), 1 ether);
+        vm.prank(CREATOR);
+        vm.expectRevert(Router.BadConfig.selector);
+        router.setHolderBps(10_001);
+    }
+
+    function testOnlyCreatorChangesShare() public {
+        vm.prank(STRANGER);
+        vm.expectRevert(Router.NotAllowed.selector);
+        router.setHolderBps(1);
+        vm.prank(CREATOR);
+        router.setOperator(STRANGER); // being the buyer gives no say over the split
+        vm.prank(STRANGER);
+        vm.expectRevert(Router.NotAllowed.selector);
+        router.setHolderBps(1);
+        eq(router.holderBps(), 3000);
+    }
+
+    function testBrokenEscrowDoesNotBlockShareChange() public {
+        Router r = new Router(IFeeEscrow(address(new BrokenEscrow())), IRewardPool(address(game)), buyer, CREATOR, 3000);
+        payable(address(r)).transfer(1 ether);
+        vm.prank(CREATOR);
+        r.setHolderBps(5000);
+        eq(r.holderEth(), 0.3 ether);
+        eq(r.holderBps(), 5000);
     }
 
     // ───────── protections ─────────

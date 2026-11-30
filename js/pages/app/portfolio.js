@@ -5,6 +5,7 @@ import { portfolio } from "../../data/stats.js";
 import { S } from "../../state.js";
 import { bar, empty, notDeployed, paidText, skelRows, srcTag, stat, txLink } from "../../ui/components.js";
 import { activityList, snapOrLoading } from "./shared.js";
+import { ponsNote } from "./ponsNote.js";
 
 function action(kind, text, enabled) {
   const busy = S.wd.kind !== "idle", mine = busy && S.wd.action === kind;
@@ -31,6 +32,7 @@ export function portfolioPage() {
   return `<div class="page">${head}
   <div class="panel"><div class="stats g4">${stat("Territories owned", pf.holdings.length)}${stat("Total acquisition value", fmtUsd(pf.cost), "paid for current holdings")}${stat("At current prices", fmtEth(pf.current), "ETH — what the next buyer would pay")}${stat("Reward weight", S.acct ? S.acct.weight.toString() : "—", S.acct && S.snap.state.totalWeight > 0n ? pct(Number(S.acct.weight), Number(S.snap.state.totalWeight)) + " of all weight" : "100 per tile, plus neighbor bonus")}</div></div>
   ${balances(S.snap, S.acct)}
+  ${ponsNote(S.snap)}
   <div class="two" style="grid-template-columns:1.5fr 1fr">
     <div class="panel"><div class="panel-h"><h2>Holdings</h2></div>${S.evLoading ? skelRows(4) : !pf.holdings.length ? empty("No territories yet", "Acquire an available territory from the Market Map to start building your position.", '<a class="lime" style="font-size:12.5px" href="#/app/map">Open the Market Map</a>') :
       `<div class="scroll-x"><table style="min-width:560px"><thead><tr><th>Territory</th><th>Sector</th><th class="r">Paid</th><th class="r">Current price</th><th class="r">Tx</th></tr></thead><tbody>${pf.holdings.map(({ t, ev }) => { const s = S.snap.sectors[t.sectorId]; return `<tr><td><a class="mono lime" href="#/app/map?t=${t.id}">${label(s?.code || "SEC", t.index)}</a></td><td class="muted">${esc(s?.name || "")}</td><td class="mono tab r">${ev ? paidText(ev) : "—"}</td><td class="mono tab r">${fmtEth(t.price)} ETH</td><td class="r">${ev ? txLink(ev.tx) : '<span class="faint">—</span>'}</td></tr>`; }).join("")}</tbody></table></div>`}</div>

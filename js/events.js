@@ -1,10 +1,10 @@
 /* Global delegated event handlers (click, keys, hover, resize, routing). */
-import { esc, fmtEth, fmtUsd, label, short } from "./lib/format.js";
+import { esc, fmtEth, fmtUsd, label, parsePercent, percentText, short } from "./lib/format.js";
 import { S } from "./state.js";
 import { refresh, refreshAccount } from "./data/sync.js";
 import { connect, disconnect, ensureChain } from "./wallet/wallet.js";
 import { txError } from "./wallet/errors.js";
-import { cancelFlow, checkpoint, confirmAcquire, depositRewards, faucet, prepareAcquire, saveOutpost, setPaused, setTestPrices, transferOwnership, withdraw, withdrawBuyback } from "./wallet/transactions.js";
+import { cancelFlow, checkpoint, confirmAcquire, depositRewards, faucet, prepareAcquire, saveOutpost, setPaused, setTestPrices, transferOwnership, withdraw, withdrawBuyback, buyRewards, collectFees, setHolderShare, setRewarder, simulateFees, withdrawCreatorShare } from "./wallet/transactions.js";
 import { toast } from "./ui/toast.js";
 import { go, route } from "./router.js";
 import { render } from "./render.js";
@@ -56,6 +56,16 @@ async function askTransfer(text) {
   const ok = await confirmDialog({ title: "Transfer ownership?", danger: true, confirmText: "Transfer", requireText: to.slice(-6),
     body: `<p class="modal-addr">${esc(to)}</p><p>This wallet gets every owner control and you lose them immediately. If the address is wrong, this can't be undone.</p>${isContract ? '<p class="down">This address has contract code. If it can\'t send owner transactions, control is lost.</p>' : ""}` });
   return ok && S.account === account ? transferOwnership(to) : false;
+}
+async function askShare(text) {
+  let bps;
+  try { bps = parsePercent(text); } catch (e) { toast("error", "Check the value", e.message); return false; }
+  const old = S.snap.router.holderBps, account = S.account;
+  if (bps === old) { toast("info", "No change", "That is already the owners' share.", 3000); return false; }
+  const example = b => `<b>${percentText(b)}</b> to territory owners, <b>${percentText(10000 - b)}</b> to you`;
+  const ok = await confirmDialog({ title: "Change the owners' share?", confirmText: "Change share", danger: bps < old,
+    body: `<p>Now: ${example(old)}.</p><p>New: ${example(bps)}.</p><p>Fees already in the reward contract or waiting to be claimed keep the old split. Fees not yet released by Pons will get the new one.</p>${bps < old ? '<p class="down">This lowers what territory owners receive. Everyone can see the new share, so tell them first.</p>' : ""}` });
+  return ok && S.account === account ? setHolderShare(bps) : false;
 }
 /* Selecting on the landing page opens the buying console without leaving the page. */
 function selectOnHome(id, fromHero) {
@@ -110,6 +120,9 @@ document.addEventListener("click", e => {
   else if (a === "pause") askPause(el.dataset.value === "1");
   else if (a === "admintab") { S.adminTab = el.dataset.value; render(); }
   else if (a === "export") downloadActivity();
+  else if (a === "collect") collectFees();
+  else if (a === "withdrawcreator") withdrawCreatorShare();
+  else if (a === "setrewarder") setRewarder();
   else if (a === "copy") navigator.clipboard?.writeText(el.dataset.text).then(() => toast("success", "Address copied", "", 2500), () => toast("error", "Couldn't copy", "Select the address and copy it yourself."));
   else if (a === "random") {
     const where = el.dataset.where, id = randomOpen(where === "home" ? S.homeSel : S.selected);
@@ -130,7 +143,10 @@ const ADMIN = {
   deposit: d => depositRewards(d.deposit),
   buyback: d => withdrawBuyback(d.buyback),
   prices: d => setTestPrices(d.ethUsd, d.tokenUsd),
-  transfer: d => askTransfer(d.newOwner)
+  transfer: d => askTransfer(d.newOwner),
+  share: d => askShare(d.share),
+  buy: d => buyRewards(d.buyEth, d.buyMin),
+  simulate: d => simulateFees(d.simEth)
 };
 document.addEventListener("submit", e => {
   const form = e.target.closest("[data-finder]"); if (!form) return;

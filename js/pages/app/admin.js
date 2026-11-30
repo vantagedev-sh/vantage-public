@@ -1,5 +1,5 @@
 /* Owner dashboard and controls. The contract enforces every permission; this page only hides what would revert. */
-import { CONTRACT, LIVE, NET } from "../../config.js";
+import { CONTRACT, LIVE, NET, ROUTER } from "../../config.js";
 import { eq, esc, fmtEth, fmtToken, fmtUsd, short, unitsToText } from "../../lib/format.js";
 import { leaderboard } from "../../data/stats.js";
 import { revenue, rewardStream } from "../../data/admin.js";
@@ -7,22 +7,16 @@ import { S } from "../../state.js";
 import { addr, empty, skelRows, srcTag, stat } from "../../ui/components.js";
 import { snapOrLoading } from "./shared.js";
 import { duration, inPresale, saleBanner, when } from "./sale.js";
+import { button, field, form, note, panel, pill, rows } from "./adminParts.js";
+import { ponsTab } from "./ponsAdmin.js";
 
 export const isOwner = () => LIVE && !!S.snap && eq(S.snap.owner, S.account);
 export const isPriceOwner = () => LIVE && !!S.snap && NET.id !== 4663 && eq(S.snap.priceOwner, S.account);
-export const canAdmin = () => isOwner() || isPriceOwner();
+/* The reward contract has its own creator and buyer wallets. */
+export const isRouterAdmin = () => LIVE && !!S.snap?.router && (eq(S.snap.router.creator, S.account) || eq(S.snap.router.operator, S.account));
+export const canAdmin = () => isOwner() || isPriceOwner() || isRouterAdmin();
 
 const WEEK = 7 * 86400;
-function button(action, text, attrs = "", cls = "btn-secondary") {
-  const busy = S.wd.kind !== "idle", mine = busy && S.wd.action === action;
-  return `<button class="btn ${cls} btn-sm" ${attrs} ${busy ? "disabled" : ""}>${mine ? '<span class="spin"></span>' + (S.wd.kind === "sign" ? "Confirm in wallet" : "Confirming") : text}</button>`;
-}
-const field = (name, label, value, hint = "") => `<label>${label}<input name="${name}" inputmode="decimal" autocomplete="off" value="${esc(S.drafts[name] ?? value)}" placeholder="${hint}"></label>`;
-const panel = (title, body, cls = "") => `<div class="panel ${cls}"><div class="panel-h"><h2>${title}</h2></div><div style="padding:20px">${body}</div></div>`;
-const form = (action, body) => `<form class="op-form" data-admin="${action}">${body}</form>`;
-const note = t => `<p class="faint" style="font-size:11.5px">${t}</p>`;
-const rows = list => `<dl class="meta">${list.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
-const pill = (level, text) => `<span class="badge ${{ good: "b-lime", warn: "b-warn", bad: "b-bad" }[level] || ""}">${text}</span>`;
 
 /* ── Status that needs attention, worst first ── */
 function alerts(sn) {
@@ -83,7 +77,8 @@ export function adminPage() {
   if (!LIVE) return `<div class="page">${head}<div class="panel">${empty("Admin needs a live deployment")}</div></div>`;
   const w = snapOrLoading(); if (w) return w;
   if (!canAdmin()) return `<div class="page">${head}<div class="panel">${empty("Owner wallet required", S.account ? "The connected wallet doesn't own this contract or its test price source." : "Connect the owner wallet to continue.", S.account ? "" : '<button class="btn btn-primary btn-sm" data-act="connect">Connect wallet</button>')}</div></div>`;
-  const sn = S.snap, tabs = [["overview", "Overview"], ["controls", "Controls"], ["contract", "Contract & data"]];
-  const body = { overview: overviewTab, controls: controlsTab, contract: contractTab }[S.adminTab](sn);
-  return `<div class="page">${saleBanner(sn)}${head}${alerts(sn)}<div class="seg" role="tablist" style="margin-bottom:16px">${tabs.map(([k, l]) => `<button class="${S.adminTab === k ? "on" : ""}" data-act="admintab" data-value="${k}" role="tab" aria-selected="${S.adminTab === k}">${l}</button>`).join("")}</div>${body}</div>`;
+  const sn = S.snap, tabs = [["overview", "Overview"], ["controls", "Controls"], ...(ROUTER ? [["pons", "Pons rewards"]] : []), ["contract", "Contract & data"]];
+  const tab = tabs.some(t => t[0] === S.adminTab) ? S.adminTab : "overview";
+  const body = { overview: overviewTab, controls: controlsTab, pons: ponsTab, contract: contractTab }[tab](sn);
+  return `<div class="page">${saleBanner(sn)}${head}${alerts(sn)}<div class="seg" role="tablist" style="margin-bottom:16px">${tabs.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-act="admintab" data-value="${k}" role="tab" aria-selected="${tab === k}">${l}</button>`).join("")}</div>${body}</div>`;
 }

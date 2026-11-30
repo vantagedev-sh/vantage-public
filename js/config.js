@@ -10,6 +10,7 @@ export const CONFIG = {
   network: "testnet",      // "testnet" (46630), "mainnet" (4663) or "local" (Anvil, 31337)
   contract: "0x1Ad54d9fb1AB84D07FaC7dbB2e6021882B8347Ce",            // e.g. "0x1234…" — your deployed VantageTerritories address
   deployBlock: "159387758",         // block number the contract was deployed in, e.g. "1234567"
+  rewardRouter: "",      // optional: PonsRewardRouter address (shares Pons creator fees with owners)
   rpcUrl: "",              // optional: your Alchemy/provider URL; empty = official public RPC
   social: { x: "", discord: "", github: "" } // optional; empty links are hidden
 };
@@ -24,3 +25,4 @@ export const RPC_URL = CONFIG.rpcUrl || NET.rpc;
 export const CONTRACT = /^0x[0-9a-fA-F]{40}$/.test(CONFIG.contract) ? CONFIG.contract.toLowerCase() : null;
 export const DEPLOY_BLOCK = /^\d+$/.test(CONFIG.deployBlock) ? BigInt(CONFIG.deployBlock) : null;
 export const LIVE = !!CONTRACT;
+export const ROUTER = LIVE && /^0x[0-9a-fA-F]{40}$/.test(CONFIG.rewardRouter) ? CONFIG.rewardRouter.toLowerCase() : null;

@@ -9,7 +9,8 @@ import {IERC20, IFeeEscrow, ITokenBuyer, IRewardPool} from "./Interfaces.sol";
 /// @dev    UNAUDITED PROTOTYPE. Tested only against stand-ins, not against Pons itself. Before mainnet:
 ///         verify the real escrow, write a real ITokenBuyer, and decide how the fee recipient can be
 ///         moved if this contract must be replaced (it has no function for that yet).
-///         TRUST ASSUMPTION: the operator chooses when to buy and the minimum accepted amount.
+///         TRUST ASSUMPTIONS: the creator can set the holder share anywhere from 0% to 100% at any time,
+///         and the operator chooses when to buy and the minimum accepted amount.
 contract PonsRewardRouter {
     uint256 private constant BPS = 10_000;
 
@@ -18,8 +19,8 @@ contract PonsRewardRouter {
     IERC20 public immutable token;
     ITokenBuyer public immutable buyer; // fixed, so the holders' ETH can't be redirected later
     address public immutable creator;
-    uint256 public immutable holderBps; // 3000 = 30% to holders
 
+    uint256 public holderBps; // 3000 = 30% to holders; the creator can change it
     address public operator;
     uint256 public holderEth; // waiting to be turned into rewards
     uint256 public creatorEth; // waiting for the creator to withdraw
@@ -32,6 +33,7 @@ contract PonsRewardRouter {
     event RewardsBought(uint256 ethSpent, uint256 tokensDeposited);
     event CreatorWithdrawal(uint256 amount);
     event OperatorSet(address operator);
+    event HolderShareChanged(uint256 oldBps, uint256 newBps);
 
     error NotAllowed();
     error BadConfig();
@@ -99,6 +101,20 @@ contract PonsRewardRouter {
         if (!token.approve(address(game), received)) revert TransferFailed();
         game.depositReward(received);
         emit RewardsBought(ethAmount, received);
+    }
+
+    /// @notice Changes the split for fees that arrive from now on. Whatever is already here, or already
+    ///         waiting in the escrow, is first split at the old share.
+    function setHolderBps(uint256 newBps) external nonReentrant {
+        if (msg.sender != creator) revert NotAllowed();
+        if (newBps > BPS) revert BadConfig();
+        // A failing escrow must not block the change, so the claim is best-effort.
+        try escrow.balanceOf(address(this)) returns (uint256 waiting) {
+            if (waiting != 0) try escrow.claim() {} catch {}
+        } catch {}
+        sync();
+        emit HolderShareChanged(holderBps, newBps);
+        holderBps = newBps;
     }
 
     function withdrawCreator() external nonReentrant {

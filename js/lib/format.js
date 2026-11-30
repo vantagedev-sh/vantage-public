@@ -37,4 +37,12 @@ export function parseUnits(text, decimals, what) {
   if (v === 0n) throw new Error(what[0].toUpperCase() + what.slice(1) + " must be more than zero.");
   return v;
 }
+export const percentText = bps => unitsToText(BigInt(bps), 2) + "%";
+/** "30" or "12.5" -> basis points. Unlike amounts, zero is allowed. */
+export function parsePercent(text) {
+  const m = /^(\d{1,3})(?:\.(\d{1,2}))?$/.exec(String(text).trim().replace(/%$/, ""));
+  const v = m ? Number(m[1]) * 100 + Number((m[2] || "").padEnd(2, "0")) : NaN;
+  if (!(v >= 0 && v <= 10000)) throw new Error("Enter a percentage from 0 to 100, with at most 2 decimal places.");
+  return v;
+}
 export const eq = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();

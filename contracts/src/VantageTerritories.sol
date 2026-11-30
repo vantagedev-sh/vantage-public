@@ -73,6 +73,7 @@ contract VantageTerritories {
 
     address public owner;
     bool public paused;
+    address public rewarder; // one extra address allowed to deposit rewards
 
     uint256 public level;
     uint256 public candidateLevel;
@@ -116,6 +117,7 @@ contract VantageTerritories {
     event BuybackWithdrawn(address indexed to, uint256 amount);
     event LevelUnlocked(uint256 level, uint256 claimPriceUsd);
     event PausedSet(bool paused);
+    event RewarderSet(address indexed rewarder);
     event OwnershipTransferred(address indexed from, address indexed to);
 
     // ───────────────────────── Errors ─────────────────────────
@@ -368,7 +370,9 @@ contract VantageTerritories {
     }
 
     /// @notice Project deposit: creator fees and buyback proceeds.
-    function depositReward(uint256 amount) external onlyOwner nonReentrant {
+    /// @dev    Not open to everyone: each deposit restarts the stream, so tiny deposits could delay it.
+    function depositReward(uint256 amount) external nonReentrant {
+        if (msg.sender != owner && msg.sender != rewarder) revert NotOwner();
         _pull(amount);
         _addReward(amount);
     }
@@ -448,6 +452,12 @@ contract VantageTerritories {
     function setPaused(bool value) external onlyOwner {
         paused = value;
         emit PausedSet(value);
+    }
+
+    /// @notice Zero removes the rewarder. It can only deposit its own tokens.
+    function setRewarder(address to) external onlyOwner {
+        rewarder = to;
+        emit RewarderSet(to);
     }
 
     function transferOwnership(address to) external onlyOwner {

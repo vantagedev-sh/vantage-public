@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.24;
+
+import {IERC20, IFeeEscrow, ITokenBuyer, IRewardPool} from "./Interfaces.sol";
+
+/// @title PonsRewardRouter
+/// @notice Set as the Pons creator-fee recipient. Splits incoming ETH between territory holders and the
+///         creator, then spends the holders' part on VANTAGE and deposits it as game rewards.
+/// @dev    UNAUDITED PROTOTYPE. Tested only against stand-ins, not against Pons itself. Before mainnet:
+///         verify the real escrow, write a real ITokenBuyer, and decide how the fee recipient can be
+///         moved if this contract must be replaced (it has no function for that yet).
+///         TRUST ASSUMPTION: the operator chooses when to buy and the minimum accepted amount.
+contract PonsRewardRouter {
+    uint256 private constant BPS = 10_000;
+
+    IFeeEscrow public immutable escrow;
+    IRewardPool public immutable game;
+    IERC20 public immutable token;
+    ITokenBuyer public immutable buyer; // fixed, so the holders' ETH can't be redirected later
+    address public immutable creator;
+    uint256 public immutable holderBps; // 3000 = 30% to holders
+
+    address public operator;
+    uint256 public holderEth; // waiting to be turned into rewards
+    uint256 public creatorEth; // waiting for the creator to withdraw
+    uint256 public totalEthReceived;
+    uint256 public totalEthSpent;
+    uint256 public totalRewarded;
+    uint256 private _lock = 1;
+
+    event FeesReceived(uint256 amount, uint256 toHolders, uint256 toCreator);
+    event RewardsBought(uint256 ethSpent, uint256 tokensDeposited);
+    event CreatorWithdrawal(uint256 amount);
+    event OperatorSet(address operator);
+
+    error NotAllowed();
+    error BadConfig();
+    error BadAmount();
+    error BadSwap();
+    error NothingToWithdraw();
+    error TransferFailed();
+    error Reentrancy();
+
+    modifier nonReentrant() {
+        if (_lock != 1) revert Reentrancy();
+        _lock = 2;
+        _;
+        _lock = 1;
+    }
+
+    constructor(IFeeEscrow escrow_, IRewardPool game_, ITokenBuyer buyer_, address creator_, uint256 holderBps_) {
+        if (
+            address(escrow_) == address(0) || address(game_) == address(0) || address(buyer_) == address(0)
+                || creator_ == address(0) || holderBps_ == 0 || holderBps_ > BPS
+        ) revert BadConfig();
+        escrow = escrow_;
+        game = game_;
+        token = IERC20(game_.token());
+        buyer = buyer_;
+        creator = creator_;
+        operator = creator_;
+        holderBps = holderBps_;
+    }
+
+    /// @dev Deliberately empty so even a sender that forwards little gas succeeds. `sync` does the split.
+    receive() external payable {}
+
+    /// @notice Splits any ETH that has arrived since the last split.
+    function sync() public {
+        uint256 fresh = address(this).balance - holderEth - creatorEth;
+        if (fresh == 0) return;
+        uint256 toHolders = fresh * holderBps / BPS;
+        holderEth += toHolders;
+        creatorEth += fresh - toHolders;
+        totalEthReceived += fresh;
+        emit FeesReceived(fresh, toHolders, fresh - toHolders);
+    }
+
+    /// @notice Anyone may claim the fees waiting in the escrow.
+    function collect() external nonReentrant {
+        if (escrow.balanceOf(address(this)) != 0) escrow.claim();
+        sync();
+    }
+
+    /// @notice Spends holders' ETH on VANTAGE and deposits all of it as rewards.
+    function buyAndReward(uint256 ethAmount, uint256 minTokens) external nonReentrant {
+        if (msg.sender != operator) revert NotAllowed();
+        sync();
+        if (ethAmount == 0 || ethAmount > holderEth || minTokens == 0) revert BadAmount();
+        holderEth -= ethAmount;
+        uint256 ethBefore = address(this).balance;
+        uint256 tokensBefore = token.balanceOf(address(this));
+        buyer.buy{value: ethAmount}(minTokens, address(this));
+        // Measure what really arrived instead of trusting the buyer's word.
+        uint256 received = token.balanceOf(address(this)) - tokensBefore;
+        if (received < minTokens || address(this).balance != ethBefore - ethAmount) revert BadSwap();
+        totalEthSpent += ethAmount;
+        totalRewarded += received;
+        if (!token.approve(address(game), received)) revert TransferFailed();
+        game.depositReward(received);
+        emit RewardsBought(ethAmount, received);
+    }
+
+    function withdrawCreator() external nonReentrant {
+        if (msg.sender != creator) revert NotAllowed();
+        sync();
+        uint256 amount = creatorEth;
+        if (amount == 0) revert NothingToWithdraw();
+        creatorEth = 0;
+        emit CreatorWithdrawal(amount);
+        (bool ok,) = creator.call{value: amount}("");
+        if (!ok) revert TransferFailed();
+    }
+
+    function setOperator(address to) external {
+        if (msg.sender != creator) revert NotAllowed();
+        operator = to;
+        emit OperatorSet(to);
+    }
+}

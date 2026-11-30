@@ -111,9 +111,9 @@ contract VantageTerritoriesTest {
     // ───────── presale ─────────
     function testPresalePriceAndPrimaryToTreasury() public {
         (uint256 usd, uint256 w, uint256 t) = game.quote(0);
-        eq(usd, 2e6);
-        eq(w, 0.001 ether);
-        eq(t, 40_000e18);
+        eq(usd, 1e6);
+        eq(w, 0.0005 ether);
+        eq(t, 20_000e18);
         buyEth(ALICE, 0);
         buyToken(ALICE, 1);
         eq(game.ethCredit(TREASURY), w);
@@ -202,12 +202,12 @@ contract VantageTerritoriesTest {
         buyEth(ALICE, 0);
         activate();
         uint256 cost = buyEth(BOB, 0);
-        eq(cost, 0.0012 ether); // $2.40
+        eq(cost, 0.0006 ether); // $1.20
         uint256 fee = cost * 5 / 100;
         eq(game.ethCredit(ALICE), cost - fee);
         eq(game.ethForBuyback(), fee * 80 / 100);
-        eq(game.ethCredit(TREASURY), 0.001 ether + fee - fee * 80 / 100);
-        eq(game.priceUsdOf(0), 2.88e6);
+        eq(game.ethCredit(TREASURY), 0.0005 ether + fee - fee * 80 / 100);
+        eq(game.priceUsdOf(0), 1.44e6);
     }
 
     function testTakeoverTokenSplitGoesToRewards() public {
@@ -231,7 +231,7 @@ contract VantageTerritoriesTest {
         game.checkpoint(); // ignored during presale
         eq(game.candidateLevel(), 0);
         activate();
-        eq(game.claimPriceUsd(), 2e6);
+        eq(game.claimPriceUsd(), 1e6);
         game.checkpoint();
         eq(game.candidateLevel(), 2);
         vm.warp(vm.getBlockTimestamp() + 1 hours - 1);
@@ -270,7 +270,7 @@ contract VantageTerritoriesTest {
         game.checkpoint();
         vm.warp(vm.getBlockTimestamp() + 1 hours);
         game.checkpoint();
-        eq(game.priceUsdOf(0), 2.4e6);
+        eq(game.priceUsdOf(0), 1.2e6);
         eq(game.priceUsdOf(1), 8e6);
     }
 
@@ -525,7 +525,7 @@ contract VantageTerritoriesTest {
         VT.Territory[] memory list = game.getTerritories(250, 99);
         eq(list.length, 6);
         require(list[5].owner == ALICE, "owner");
-        eq(list[0].priceUsd, 2e6);
+        eq(list[0].priceUsd, 1e6);
         eq(game.getAccount(ALICE).presaleClaims, 1);
         eq(game.getState().totalWeight, 100);
     }

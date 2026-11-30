@@ -4,7 +4,7 @@ import { S } from "../../state.js";
 
 export const PRESALE_LIMIT = 5;
 const LEVEL_HOLD = 3600;
-const LEVEL_PRICES = [2000000n, 3000000n, 5000000n, 8000000n];
+const LEVEL_PRICES = [1000000n, 3000000n, 5000000n, 8000000n];
 
 export const inPresale = sn => !!sn.state && sn.state.now < sn.state.activationTime;
 export const when = ts => new Date(ts * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });

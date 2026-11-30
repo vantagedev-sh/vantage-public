@@ -13,7 +13,7 @@ contract VantageTerritories {
     uint256 public constant SECTOR_SIZE = 64;
     uint256 private constant ROW = 8;
 
-    uint256 public constant PRESALE_PRICE = 2e6; // $2
+    uint256 public constant PRESALE_PRICE = 1e6; // $1
     uint256 public constant PRESALE_WALLET_LIMIT = 5;
     uint256 public constant PRICE_STEP_BPS = 2000; // +20% per acquisition
     uint256 public constant FEE_BPS = 500; // 5% of a takeover
@@ -174,7 +174,7 @@ contract VantageTerritories {
 
     // ───────────────────────── Pricing ─────────────────────────
     function levelPrice(uint256 l) public pure returns (uint256) {
-        if (l == 0) return 2e6;
+        if (l == 0) return 1e6;
         if (l == 1) return 3e6;
         if (l == 2) return 5e6;
         return 8e6;

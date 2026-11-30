@@ -3,7 +3,7 @@ import { SECTOR_META } from "./sectors.js";
 import { usdToWei } from "../lib/format.js";
 
 /* The sample assumes ETH at $2,000, the same as the test price source. */
-const ETH_USD = 2000000000n, BASE_USD = 2000000n;
+const ETH_USD = 2000000000n, BASE_USD = 1000000n;
 export const withUsd = (t, priceUsd) => ({ ...t, priceUsd, price: usdToWei(priceUsd, ETH_USD) });
 
 function mulberry32(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }

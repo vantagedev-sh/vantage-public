@@ -8,9 +8,9 @@
    ════════════════════════════════════════════════════════════════════ */
 export const CONFIG = {
   network: "testnet",      // "testnet" (46630), "mainnet" (4663) or "local" (Anvil, 31337)
-  contract: "0x1Ad54d9fb1AB84D07FaC7dbB2e6021882B8347Ce",            // e.g. "0x1234…" — your deployed VantageTerritories address
-  deployBlock: "159387758",         // block number the contract was deployed in, e.g. "1234567"
-  rewardRouter: "",      // optional: PonsRewardRouter address (shares Pons creator fees with owners)
+  contract: "0x86A42c4daA4C2Db596095A34fA8de9655ac6ffC9",            // e.g. "0x1234…" — your deployed VantageTerritories address
+  deployBlock: "159475709",         // block number the contract was deployed in, e.g. "1234567"
+  rewardRouter: "0x5f5Bc649c38B948f22B14A377Fd78b18Fc820fFf",      // optional: PonsRewardRouter address (shares Pons creator fees with owners)
   hiddenOutposts: [],    // optional: territory ids whose billboard text the site must not show, e.g. [12, 70]
   rpcUrl: "",              // optional: your Alchemy/provider URL; empty = official public RPC
   social: { x: "", discord: "", github: "" } // optional; empty links are hidden

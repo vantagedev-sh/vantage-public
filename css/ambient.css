@@ -1,0 +1,64 @@
+/* The lively layer: site backdrop, the pulsing light under the pointer, and decoration around the cube. */
+
+/* ── Site backdrop ── the canvas sits behind everything, so the page itself must not paint over it. */
+body{background:transparent}
+.backdrop{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+body::before{content:"";position:fixed;inset:-20%;z-index:-2;pointer-events:none;background:radial-gradient(38% 34% at 22% 28%,rgba(27,159,196,.17),transparent 70%),radial-gradient(34% 30% at 82% 22%,rgba(122,92,255,.13),transparent 70%),radial-gradient(42% 34% at 66% 82%,rgba(108,143,16,.14),transparent 70%);animation:aurora 26s ease-in-out infinite alternate}
+@keyframes aurora{50%{transform:translate(4%,3%) scale(1.08)}100%{transform:translate(-4%,-2%) rotate(5deg)}}
+/* Quieter behind the app, where people are reading figures. */
+body:has(.side-nav) .backdrop{opacity:.5}
+body:has(.side-nav)::before{opacity:.6}
+
+/* ── Pulsing light on the territory under the pointer, in its tier's colour ── */
+.cell,button.tile{--pulse:110,231,255}
+.cell:has(>.tile.tier-prime),button.tile.tier-prime{--pulse:183,156,255}
+.cell:has(>.tile.tier-core),button.tile.tier-core{--pulse:255,194,75}
+.cell:has(>.tile.me),button.tile.me{--pulse:198,244,50}
+.cube .cell .hit:hover+.tile,.cube .cell .hit:focus-visible+.tile{animation:tile-light 1s ease-in-out infinite alternate}
+@keyframes tile-light{
+  from{filter:brightness(1.15);box-shadow:0 0 0 1px #F4FDFF,0 0 9px 1px rgba(var(--pulse),.65),inset 0 0 6px rgba(var(--pulse),.5)}
+  to{filter:brightness(1.75);box-shadow:0 0 0 2px #fff,0 0 30px 11px rgba(var(--pulse),.95),inset 0 0 14px rgba(255,255,255,.75)}
+}
+/* Two rings of light spreading out from it. */
+.cell:has(>.hit:hover)::before,.cell:has(>.hit:hover)::after,.cell:has(>.hit:focus-visible)::before,.cell:has(>.hit:focus-visible)::after{content:"";position:absolute;inset:2px;border:2px solid rgb(var(--pulse));border-radius:5px;box-shadow:0 0 12px rgba(var(--pulse),.8);pointer-events:none;opacity:0;animation:ring-out 1.4s ease-out infinite}
+.cell:has(>.hit:hover)::after,.cell:has(>.hit:focus-visible)::after{animation-delay:.7s}
+@keyframes ring-out{
+  0%{opacity:1;transform:translateZ(calc(var(--s) * .062)) scale(1)}
+  100%{opacity:0;transform:translateZ(calc(var(--s) * .062)) scale(2.7)}
+}
+button.tile:hover,button.tile:focus-visible{animation:flat-light 1.2s ease-out infinite}
+@keyframes flat-light{
+  from{box-shadow:0 0 0 0 rgba(var(--pulse),.95),0 0 8px 1px rgba(var(--pulse),.9)}
+  to{box-shadow:0 0 0 9px rgba(var(--pulse),0),0 0 22px 5px rgba(var(--pulse),.55)}
+}
+/* The light spills onto the floor under the cube. */
+.cube-stage:has(.hit:hover) .holo .floor{animation:floor-light 1s ease-in-out infinite alternate}
+@keyframes floor-light{from{opacity:.8;transform:scale(1)}to{opacity:1.0;transform:scale(1.25);filter:brightness(1.9)}}
+
+/* ── Around the cube ── */
+.holo .sweep{position:absolute;left:50%;top:50%;width:calc(var(--s) * 1.4);height:calc(var(--s) * 1.4);margin:calc(var(--s) * -.7) 0 0 calc(var(--s) * -.7);border-radius:50%;background:conic-gradient(from 0deg,transparent 0 296deg,rgba(110,231,255,.17) 360deg);-webkit-mask-image:radial-gradient(closest-side,transparent 38%,#000 75%,transparent);mask-image:radial-gradient(closest-side,transparent 38%,#000 75%,transparent);animation:orbit 7s linear infinite}
+.holo .halo{position:absolute;left:50%;top:50%;width:calc(var(--s) * 1.15);height:calc(var(--s) * 1.15);margin:calc(var(--s) * -.575) 0 0 calc(var(--s) * -.575);border-radius:50%;background:radial-gradient(closest-side,rgba(110,231,255,.2),transparent);animation:breathe 4.5s ease-in-out infinite alternate}
+@keyframes breathe{to{transform:scale(1.18);opacity:.55}}
+.holo .sat{position:absolute;left:50%;top:50%;width:0;height:0;animation:sat-x var(--t) ease-in-out infinite alternate}
+.holo .sat i{position:absolute;left:-3px;top:-3px;width:7px;height:7px;border-radius:50%;background:rgb(var(--c));box-shadow:0 0 10px 3px rgba(var(--c),.75);animation:sat-y var(--t) ease-in-out infinite alternate;animation-delay:inherit}
+.holo .sat i::after{content:"";position:absolute;left:3px;top:2.5px;width:26px;height:2px;background:linear-gradient(90deg,rgba(var(--c),.7),transparent)}
+@keyframes sat-x{from{transform:translateX(calc(var(--s) * -.76))}to{transform:translateX(calc(var(--s) * .76))}}
+@keyframes sat-y{0%{transform:translateY(calc(var(--s) * -.05))}50%{transform:translateY(calc(var(--s) * var(--dip)))}100%{transform:translateY(calc(var(--s) * -.05))}}
+.holo .mote{position:absolute;bottom:6%;width:3px;height:3px;border-radius:50%;background:#BDF3FF;box-shadow:0 0 8px 2px rgba(110,231,255,.8);opacity:0;animation:rise var(--t) linear infinite}
+@keyframes rise{0%{opacity:0;transform:translateY(0)}15%{opacity:.9}100%{opacity:0;transform:translateY(calc(var(--s) * -1.1)) translateX(14px)}}
+
+/* ── Landing page dressing ── */
+.tech .sec{position:relative}
+.tech .sec::before{content:"";position:absolute;left:0;top:-1px;width:34%;height:1px;background:linear-gradient(90deg,transparent,#6EE7FF,transparent);animation:beam-line 7s ease-in-out infinite;pointer-events:none}
+@keyframes beam-line{0%{left:-34%;opacity:0}20%,80%{opacity:.8}100%{left:100%;opacity:0}}
+.tech .pillars article{background:rgba(7,8,10,.82)}
+.tech .hud{animation:hud-glow 5s ease-in-out infinite alternate}
+@keyframes hud-glow{to{box-shadow:0 30px 100px -22px rgba(27,159,196,.75),0 0 22px -8px rgba(198,244,50,.45)}}
+
+@media (prefers-reduced-motion:reduce){
+  body::before,.holo .sweep,.holo .halo,.holo .sat,.holo .sat i,.holo .mote,.tech .sec::before,.tech .hud,.cube-stage .holo .floor,
+  .cube .cell .hit+.tile,button.tile{animation:none!important}
+  .cell::before,.cell::after{display:none}
+  .holo .sweep{display:none}
+  .cube .cell .hit:hover+.tile{box-shadow:0 0 0 2px #fff,0 0 22px 7px rgba(var(--pulse),.9)}
+}

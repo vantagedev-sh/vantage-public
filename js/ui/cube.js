@@ -32,6 +32,15 @@ function tile(s, t, selected, highlight) {
   return `<span class="cell"><button class="hit" data-tile="${t.id}" data-idx="${t.index}" data-cols="8" tabindex="${tabbable ? 0 : -1}" aria-label="${label(s.code, t.index)}, ${tierOf(t.id).name}, ${status}, ${price}" aria-pressed="${t.id === selected}"></button><i class="${cls}" ${tint(t)}>${esc(initial)}</i></span>`;
 }
 
+/* Satellites and rising sparks around the cube. Delays follow the clock, so a redraw doesn't restart them. */
+function ambient() {
+  const now = Date.now() / 1000, delay = (t, shift) => `-${((now + shift) % (t * 2)).toFixed(2)}s`;
+  const sats = [["110,231,255", 6, .3, 0], ["198,244,50", 8.5, -.34, 5], ["183,156,255", 11, .46, 9]]
+    .map(([c, t, dip, shift]) => `<span class="sat" style="--c:${c};--t:${t}s;--dip:${dip};animation-delay:${delay(t, shift)}"><i></i></span>`).join("");
+  const motes = Array.from({ length: 14 }, (_, i) => { const t = 5 + i % 5; return `<span class="mote" style="left:${8 + (i * 37) % 86}%;--t:${t}s;animation-delay:${delay(t / 2, i * 1.7)}"></span>`; }).join("");
+  return `<span class="halo"></span><span class="sweep" style="animation-delay:${delay(3.5, 0)}"></span>${sats}${motes}`;
+}
+
 const ROTATE = 4000;
 /* Each billboard on a face takes the strip in turn, so all get the same time. */
 function board(snap, s) {
@@ -61,7 +70,7 @@ export function cube(snap, { id, selected = null, face = null, filter = "all", h
   }).join("");
   const cap = (side, title, value, note) => `<div class="cube-face cap" data-side="${side}" aria-hidden="true"><div class="cap-in"><span>${title}</span><b>${value}</b><span>${note}</span></div></div>`;
   return `<div class="cube-stage show-${highlight ? "highlight" : filter}" data-cube-stage="${id}">
-    <div class="holo" aria-hidden="true"><span class="ring r1"></span><span class="ring r2"></span><span class="floor"></span></div>
+    <div class="holo" aria-hidden="true">${ambient()}<span class="ring r1"></span><span class="ring r2"></span><span class="floor"></span></div>
     <div class="cube-scene"><div class="cube" data-cube="${id}">${sides}${cap("top", "VANTAGE", owned + "/" + snap.territories.length, "territories owned")}${cap("bottom", "OPEN", snap.territories.length - owned, "still available")}</div></div>
     <div class="cube-hint" aria-hidden="true">Drag to rotate · select a tile</div></div>`;
 }

@@ -6,8 +6,10 @@ import { refresh } from "./data/sync.js";
 import { connect, discovered } from "./wallet/wallet.js";
 import { render } from "./render.js";
 import { startCountdowns } from "./ui/countdown.js";
+import { startBackdrop } from "./ui/backdrop.js";
 
 render();
+startBackdrop();
 startCountdowns(() => { if (LIVE) refresh(); });
 if (LIVE) { refresh(); setInterval(() => { if (!["prep", "sign", "pending"].includes(S.flow.kind) && S.wd.kind === "idle" && !document.activeElement?.closest?.("[data-outpost],[data-admin],[data-finder]")) refresh(); }, 20000); }
 (async () => {

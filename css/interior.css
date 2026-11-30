@@ -1,5 +1,5 @@
 /* Inside a territory, and the robot that pops up on hover. */
-.inside{width:min(900px,calc(100vw - 24px));max-height:calc(100dvh - 24px);margin:auto;padding:0;overflow:auto;border:1px solid rgba(110,231,255,.35);border-radius:12px;background:#070B10;color:var(--fg);box-shadow:0 30px 100px -20px rgba(0,0,0,.9),0 0 60px -20px rgba(110,231,255,.5)}
+.inside{width:min(900px,calc(100vw - 24px),max(600px,calc((100dvh - 285px) * 1.6)));max-height:calc(100dvh - 24px);margin:auto;padding:0;overflow:auto;border:1px solid rgba(110,231,255,.35);border-radius:12px;background:#070B10;color:var(--fg);box-shadow:0 30px 100px -20px rgba(0,0,0,.9),0 0 60px -20px rgba(110,231,255,.5)}
 .inside[open]{animation:in-enter .55s var(--ease)}
 .inside::backdrop{background:rgba(2,4,7,.82);backdrop-filter:blur(4px)}
 @keyframes in-enter{from{opacity:0;transform:scale(.25) rotateX(24deg)}60%{opacity:1}}
@@ -94,6 +94,78 @@
 .in-sign{font:600 19px var(--mono)}
 .in-sub{font:500 13px var(--mono);fill:#CFE6F2;letter-spacing:.04em}
 
+/* Rooms and things to do */
+.in-bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;padding:0 18px 10px}
+.in-bar>div{display:flex;flex-wrap:wrap;gap:4px}
+.in-bar button{padding:4px 11px;border:1px solid rgba(110,231,255,.22);border-radius:6px;font:11.5px var(--mono);color:#A9CBD8}
+.in-bar button:hover:not(:disabled){border-color:rgba(110,231,255,.65);color:#EAFBFF;background:rgba(110,231,255,.1)}
+.in-bar button[aria-pressed="true"]{background:var(--lime);border-color:var(--lime);color:#07080A}
+.in-bar button:disabled{opacity:.35}
+.in-term{font:500 14px var(--mono);fill:#EAFBFF}
+.in-term-h{font-size:12.5px;letter-spacing:.14em;fill:var(--in)}
+.in-term-k{fill:#8FB7C7}.in-term-s{font-size:10.5px;fill:#8FB7C7}.in-term-n{font-size:11px}
+.in-screen{animation:in-holo-on .7s var(--ease)}
+@keyframes in-holo-on{from{opacity:0}}
+.in-scanline{opacity:.18;animation:in-scanline 3.6s linear infinite}
+@keyframes in-scanline{to{transform:translateY(var(--run))}}
+.in-hexcell path{fill:#0C1E29;stroke:#4B7488}.in-hexcell circle{fill:#0C1E29;stroke:#4B7488;stroke-width:1.5}
+.in-hexcell.taken :is(path,circle){fill:#2B6E85;stroke:#8BE9FF}
+.in-hexcell.linked :is(path,circle){fill:#3D5A12;stroke:#C6F432}
+.in-hexcell.self :is(path,circle){fill:var(--in);fill-opacity:.35;stroke:#fff}
+.in-hexcell.self path{stroke-width:2.5;animation:in-blink 1.6s ease-in-out infinite}
+.in-sign-room{fill:var(--in);letter-spacing:.18em}
+.in-gear{animation:orbit linear infinite}
+.in-charge{transform-box:fill-box;transform-origin:0 50%;animation:in-charge 2.8s ease-in-out infinite}
+@keyframes in-charge{from{transform:scaleX(.1)}to{transform:scaleX(1)}}
+.in-belt{animation:in-flow .9s linear infinite reverse}
+.in-part{animation:in-part 9s linear infinite}
+@keyframes in-part{from{transform:translateX(0);opacity:0}6%{opacity:1}92%{opacity:1}to{transform:translateX(512px);opacity:0}}
+.in-off{opacity:.34;filter:grayscale(.85)}
+.in-off *{animation-play-state:paused!important}
+.in-pet{transition:transform 1s cubic-bezier(.45,.05,.35,1)}
+.in-petface{transition:transform .2s}
+.in-tail{transform-box:fill-box;transform-origin:100% 100%;animation:in-wag .28s ease-in-out infinite alternate}
+@keyframes in-wag{to{transform:rotate(34deg)}}
+.in-tap{transform-box:fill-box;transform-origin:center;animation:in-ping .7s ease-out forwards}
+.in-pop{opacity:0;animation:in-pop 1.4s ease-out forwards}
+@keyframes in-pop{0%{opacity:0;translate:0 24px;scale:.3}25%{opacity:1}100%{opacity:0;translate:0 -70px;scale:1.2}}
+.in-drop{animation:in-drop 3.3s ease-in-out forwards}
+@keyframes in-drop{0%{transform:translateY(-70px)}35%,68%{transform:translateY(190px)}100%{transform:translateY(-90px)}}
+.in-parcel{opacity:0;animation:in-parcel 3.3s ease-in forwards}
+@keyframes in-parcel{0%,38%{opacity:0;transform:translateY(215px)}40%{opacity:1;transform:translateY(215px)}60%{opacity:1;transform:translateY(478px)}66%{transform:translateY(466px)}72%,100%{opacity:1;transform:translateY(478px)}}
+.in-confetti{display:none;pointer-events:none}
+.inside.party .in-confetti{display:inline}
+.in-bit{animation:in-bit linear infinite}
+@keyframes in-bit{from{transform:translateY(0) rotate(0)}to{transform:translateY(530px) rotate(2deg)}}
+.inside.party .in-stage .in-bot .in-hop{transform-box:fill-box;transform-origin:50% 100%;animation:in-dance .42s ease-in-out infinite alternate;animation-delay:var(--d)}
+@keyframes in-dance{from{transform:rotate(-9deg) translateY(0)}to{transform:rotate(9deg) translateY(-9px)}}
+.inside.party .in-svg{animation:in-disco 3s linear infinite}
+@keyframes in-disco{50%{filter:hue-rotate(60deg) saturate(1.5)}}
+.in-dawn{opacity:0;transition:opacity 1.6s}
+.in-stars{transition:opacity 1.6s}
+.inside.sunrise .in-dawn{opacity:.92}
+.inside.sunrise .in-stars{opacity:.12}
+
+/* The world behind. */
+.in-aurora{animation:in-aurora 9s ease-in-out infinite alternate}
+.in-aurora.a2{animation-duration:13s;animation-direction:alternate-reverse}
+@keyframes in-aurora{from{opacity:1;transform:translate(-50px,-8px)}50%{opacity:.5}to{opacity:1;transform:translate(50px,14px)}}
+.in-planet{animation:in-planet 7s ease-in-out infinite alternate}
+@keyframes in-planet{to{transform:translateY(8px)}}
+.in-window{animation:in-window 6s steps(1) infinite}
+@keyframes in-window{0%,100%{opacity:.95}40%{opacity:.2}55%{opacity:.75}70%{opacity:.08}}
+.in-shoot{opacity:0;animation:in-shoot 7s ease-in infinite}
+@keyframes in-shoot{0%{opacity:0;transform:translate(0,0)}3%{opacity:.95}13%{opacity:0;transform:translate(230px,86px)}100%{opacity:0;transform:translate(230px,86px)}}
+.in-ship{animation:in-ship linear infinite}
+.in-ship.back{animation-name:in-ship-back}
+@keyframes in-ship{from{transform:translateX(-90px)}to{transform:translateX(900px)}}
+@keyframes in-ship-back{from{transform:translateX(1500px) scaleX(-1)}to{transform:translateX(-140px) scaleX(-1)}}
+.in-thrust{stroke-dasharray:6 7;animation:in-flow .5s linear infinite;opacity:.75}
+.in-mote{opacity:0;animation:in-mote linear infinite}
+@keyframes in-mote{0%{opacity:0;transform:translateY(0)}20%{opacity:.8}100%{opacity:0;transform:translateY(-120px)}}
+.in-lamp{animation:in-lamp 6s ease-in-out infinite alternate}
+@keyframes in-lamp{from{transform:rotate(-11deg)}to{transform:rotate(14deg)}}
+
 /* Hover: a little robot pops up on the lifted tile. */
 .cell .hit:hover+.tile::before,.cell .hit:focus-visible+.tile::before,button.tile:hover::before,button.tile:focus-visible::before{content:"";position:absolute;left:50%;bottom:62%;top:auto;right:auto;width:26px;height:30px;margin:0 0 0 -13px;border:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 30'%3E%3Cpath d='M13 6V2' stroke='%23CFF6FF' stroke-width='1.6'/%3E%3Ccircle cx='13' cy='2.4' r='2' fill='%23C6F432'/%3E%3Crect x='5' y='6' width='16' height='12' rx='5' fill='%23F2FAFF' stroke='%230A1117'/%3E%3Crect x='7.5' y='9' width='11' height='6' rx='3' fill='%230A1117'/%3E%3Ccircle cx='10.5' cy='12' r='1.5' fill='%236EE7FF'/%3E%3Ccircle cx='15.5' cy='12' r='1.5' fill='%236EE7FF'/%3E%3Crect x='7' y='18' width='12' height='9' rx='3' fill='%23C7D4DD' stroke='%230A1117'/%3E%3Cpath d='M7 21L2 17M19 21l5-4' stroke='%23F2FAFF' stroke-width='2.4' stroke-linecap='round'/%3E%3Crect x='6' y='26' width='14' height='4' rx='2' fill='%2350687A'/%3E%3C/svg%3E") center/contain no-repeat;box-shadow:none;pointer-events:none;z-index:3;animation:bot-pop .35s var(--ease),bot-bob .55s ease-in-out .35s infinite alternate}
 /* A tile you haven't claimed yet only has a sleeping robot on it. */
@@ -103,7 +175,7 @@
 @keyframes bot-bob{to{transform:translateY(-4px) rotate(7deg)}}
 .tip-in{margin-top:4px;color:var(--lime);font-size:11px}
 
-@media (max-width:767px){.in-h{padding:10px 12px}.in-h h2{font-size:18px}.in-stage{overflow:hidden}.in-svg{width:128%;margin-left:-14%}.in-tip{display:none}.in-foot{padding:10px 12px 4px}.in-buy{width:100%;justify-content:space-between}.in-note{padding:6px 12px 12px}}
+@media (max-width:767px){.in-h{padding:10px 12px}.in-h h2{font-size:18px}.in-stage{overflow:hidden}.in-svg{width:128%;margin-left:-14%}.in-tip{display:none}.in-bar{padding:0 12px 8px;gap:6px}.in-bar button{padding:4px 8px;font-size:11px}.in-foot{padding:10px 12px 4px}.in-buy{width:100%;justify-content:space-between}.in-note{padding:6px 12px 12px}}
 @media (prefers-reduced-motion:reduce){.in-svg *,.cell .hit+.tile::before,button.tile::before{animation:none!important}.inside[open]{animation:none}.in-zzz text{opacity:1}}
 
 /* Leave room for the robot under the tooltip. */

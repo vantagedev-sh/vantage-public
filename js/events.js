@@ -9,6 +9,7 @@ import { toast } from "./ui/toast.js";
 import { go, route } from "./router.js";
 import { render } from "./render.js";
 import { showFace, toggleSpin } from "./ui/cube.js";
+import { closeInterior, crewSize, interiorOpen, interiorPath, openInterior } from "./ui/interior.js";
 import { closeDialog, confirmDialog, dialogOpen } from "./ui/dialog.js";
 import { codeOf, findTerritory, randomOpen } from "./ui/finder.js";
 import { billboard } from "./data/social.js";
@@ -85,6 +86,14 @@ async function askDirectDeposit(text) {
     body: `<p class="modal-addr">${fmtEth(q.value, 6)} ETH + network gas</p><p>Only this amount is spent. All of it buys about <b>${fmtEth(q.tokens, 2)} ${esc(S.snap.symbol)}</b> (at least ${fmtEth(q.min, 2)}) for territory owners. It's paid at the next 02:00 UTC drop, split by weight and time held since the last one.</p><p>None of it comes back to you, and it can't be undone. Check that your wallet shows the same ETH amount.</p>` });
   return ok && S.account === account ? depositEthRewards(q) : false;
 }
+/* Going inside a territory. The page behind stays on the same territory, ready for buying. */
+function enterOnHome(id) {
+  openInterior(id, { path: "/", onWalk: next => selectOnHome(next, false), onAct: next => { selectOnHome(next, false); scrollToId("inspect"); } });
+}
+function enterOnMap(id) {
+  const show = next => { const { q } = route(); q.set("t", next); q.delete("sector"); go("/app/map?" + q.toString()); };
+  openInterior(id, { path: "/app/map", onWalk: show, onAct: () => setTimeout(() => document.querySelector('.detail [data-act="acquire"], .sheet [data-act="acquire"]')?.focus(), 60) });
+}
 /* Selecting on the landing page opens the buying console without leaving the page. */
 function selectOnHome(id, fromHero) {
   if (id !== S.homeSel && !["sign", "pending"].includes(S.flow.kind)) { cancelFlow(); S.flow = { kind: "idle" }; }
@@ -112,10 +121,10 @@ document.addEventListener("click", e => {
   if (el.dataset.tile !== undefined) {
     const id = Number(el.dataset.tile);
     const home = el.closest("[data-home]");
-    if (home) { selectOnHome(id, home.dataset.home === "hero"); return; }
+    if (home) { selectOnHome(id, home.dataset.home === "hero"); enterOnHome(id); return; }
     const sm = el.closest("[data-sectormap]");
-    if (sm) { go("/app/map?sector=" + sm.dataset.sectormap + "&t=" + id); return; }
-    const { q } = route(); q.set("t", id); go("/app/map?" + q.toString()); return;
+    if (sm) { go("/app/map?sector=" + sm.dataset.sectormap + "&t=" + id); enterOnMap(id); return; }
+    const { q } = route(); q.set("t", id); go("/app/map?" + q.toString()); enterOnMap(id); return;
   }
   const a = el.dataset.act;
   if (a === "connect") connect();
@@ -130,6 +139,7 @@ document.addEventListener("click", e => {
   else if (a === "cancelflow") { cancelFlow(); S.flow = { kind: "idle" }; render(); }
   else if (a === "withdraw") withdraw(el.dataset.kind);
   else if (a === "faucet") faucet();
+  else if (a === "inside") { const id = Number(el.dataset.id); if (el.dataset.where === "home") enterOnHome(id); else enterOnMap(id); }
   else if (a === "cubeface") {
     const id = el.dataset.cubeId, face = Number(el.dataset.face);
     if (id === "map") { const { q } = route(); q.set("sector", S.snap.sectors[face].slug); go("/app/map?" + q.toString()); }
@@ -200,7 +210,7 @@ document.addEventListener("input", e => {
 });
 document.addEventListener("change", e => { if (e.target.matches("[data-sectorsel]")) { S.actSector = e.target.value; S.actShown = 50; render(); } });
 document.addEventListener("keydown", e => {
-  if (dialogOpen()) return; // the dialog handles its own keys, including Escape
+  if (dialogOpen() || interiorOpen()) return; // these handle their own keys, including Escape
   if (e.key === "Escape") {
     if (S.navOpen) { S.navOpen = false; render(); return; }
     const { path, q } = route();
@@ -221,7 +231,7 @@ document.addEventListener("mouseover", e => {
   const tr = S.snap.territories[+t.dataset.tile], s = S.snap.sectors[tr.sectorId], cr = c.getBoundingClientRect(), r = t.getBoundingClientRect();
   const tip = document.createElement("div"); tip.className = "tip";
   tip.style.left = (r.left - cr.left + r.width / 2) + "px"; tip.style.top = (r.top - cr.top) + "px";
-  tip.innerHTML = `<div><span>${label(s.code, tr.index)}</span><span class="faint"> / </span><span class="${tr.owned ? "muted" : "lime"}">${tr.owned ? "Owned" : "Available"}</span><div class="subtle">${tierOf(tr.id).name} · ${tierOf(tr.id).weight / 100}× weight</div><div class="subtle">${tr.priceUsd !== undefined ? fmtUsd(tr.priceUsd) + " · " : ""}${fmtEth(tr.price)} ETH</div>${tipBoard(tr)}</div>`;
+  tip.innerHTML = `<div><span>${label(s.code, tr.index)}</span><span class="faint"> / </span><span class="${tr.owned ? "muted" : "lime"}">${tr.owned ? "Owned" : "Available"}</span><div class="subtle">${tierOf(tr.id).name} · ${tierOf(tr.id).weight / 100}× weight</div><div class="subtle">${tr.priceUsd !== undefined ? fmtUsd(tr.priceUsd) + " · " : ""}${fmtEth(tr.price)} ETH</div>${tipBoard(tr)}<div class="tip-in">${tr.owned ? crewSize(S.snap, tr) + " robots at work" : "Robots asleep"} · click to go inside</div></div>`;
   c.appendChild(tip);
 });
 
@@ -231,4 +241,9 @@ function tipBoard(t) {
 }
 window.addEventListener("scroll", onScrollNav, { passive: true });
 let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (route().path.startsWith("/app")) render(); }, 150); });
-window.addEventListener("hashchange", () => { closeDialog(); render(); });
+window.addEventListener("hashchange", () => {
+  closeDialog();
+  // Selecting a tile changes the address too; only leaving the page ends the inside view.
+  if (interiorOpen() && route().path !== interiorPath()) closeInterior();
+  render();
+});

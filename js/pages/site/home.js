@@ -5,6 +5,7 @@ import { ago, esc, fmtEth, fmtUsd, label, pct } from "../../lib/format.js";
 import { S } from "../../state.js";
 import { addr, srcTag } from "../../ui/components.js";
 import { cube, cubeControls, cubeLegend } from "../../ui/cube.js";
+import { finder } from "../../ui/finder.js";
 import { outpostCard } from "../app/outpost.js";
 import { purchasePanel } from "../app/map.js";
 import { inPresale, saleBanner } from "../app/sale.js";
@@ -73,8 +74,9 @@ export function homePage() {
     <div class="reveal"><p class="label">Territory console</p><h2 class="h2" style="max-width:640px">Four sectors on one cube. See what's owned. Claim what isn't.</h2></div>
     ${S.snap?.state ? `<div style="margin-top:28px">${saleBanner(S.snap)}</div>` : ""}
     <div class="hud console">
-      <div class="viewer" data-home="market" data-tiphost><div class="hud-bar"><span style="display:flex;gap:10px;align-items:center">${source()}${LIVE ? "<span>Ownership read from the contract</span>" : "<span>Illustrative states</span>"}</span><div class="seg" role="group" aria-label="Highlight territories">${filter("all", "All")}${filter("owned", "Owned")}${filter("available", "Available")}</div></div>
-        ${cubeOrWait("market", { selected: S.homeSel, filter: S.cubeFilter })}
+      <div class="viewer" data-home="market" data-tiphost><div class="hud-bar"><span style="display:flex;gap:10px;align-items:center">${source()}${LIVE ? "<span>Ownership read from the contract</span>" : "<span>Illustrative states</span>"}</span><div class="seg" role="group" aria-label="Highlight territories">${filter("all", "All")}${filter("owned", "Owned")}${filter("available", "Available")}${LIVE && S.account ? filter("mine", "Mine") : ""}</div></div>
+        <div class="console-find">${finder("home")}</div>
+        ${cubeOrWait("market", { selected: S.homeSel, filter: S.cubeFilter === "mine" && !S.account ? "all" : S.cubeFilter })}
         <div class="console-tools">${S.snap ? cubeControls(S.snap, "market") : ""}${cubeLegend(LIVE && !!S.account)}</div></div>
       <aside class="inspect" id="inspect" aria-live="polite">${inspector()}</aside>
     </div>

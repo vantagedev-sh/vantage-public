@@ -53,3 +53,7 @@
 
 /* Hover lift on the flat grids */
 button.tile:hover,button.tile:focus-visible{transform:translateY(-4px) scale(1.1);z-index:2;box-shadow:0 7px 12px rgba(0,0,0,.55),0 0 10px rgba(110,231,255,.35)}
+.show-mine .cube .tile:not(.me){opacity:.12}
+.finder{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.finder input{width:170px;border:1px solid var(--line);background:var(--ink-850);color:var(--fg);border-radius:6px;padding:7px 10px;font:12.5px var(--mono)}
+.console-find{display:flex;justify-content:center;padding:12px 16px 0}

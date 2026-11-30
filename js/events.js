@@ -4,12 +4,16 @@ import { S } from "./state.js";
 import { refresh, refreshAccount } from "./data/sync.js";
 import { connect, disconnect, ensureChain } from "./wallet/wallet.js";
 import { txError } from "./wallet/errors.js";
-import { cancelFlow, checkpoint, confirmAcquire, depositRewards, faucet, prepareAcquire, saveOutpost, setPaused, setTestPrices, withdraw, withdrawBuyback } from "./wallet/transactions.js";
+import { cancelFlow, checkpoint, confirmAcquire, depositRewards, faucet, prepareAcquire, saveOutpost, setPaused, setTestPrices, transferOwnership, withdraw, withdrawBuyback } from "./wallet/transactions.js";
 import { toast } from "./ui/toast.js";
 import { go, route } from "./router.js";
 import { render } from "./render.js";
 import { showFace, toggleSpin } from "./ui/cube.js";
 import { closeDialog, confirmDialog, dialogOpen } from "./ui/dialog.js";
+import { codeOf, findTerritory, randomOpen } from "./ui/finder.js";
+import { activityCsv } from "./data/admin.js";
+import { CONTRACT } from "./config.js";
+import { rpc } from "./chain/rpc.js";
 import { onScrollNav } from "./ui/effects.js";
 
 function scrollToId(id) {
@@ -28,6 +32,30 @@ async function askPause(on) {
     ? { title: "Pause acquisitions?", body: "<p>Nobody will be able to claim or take over territories until you resume. Withdrawals and reward claims keep working.</p>", confirmText: "Pause", danger: true }
     : { title: "Resume acquisitions?", body: "<p>Claims and takeovers will open again.</p>", confirmText: "Resume" });
   if (ok) setPaused(on);
+}
+function showTerritory(where, id) {
+  if (where === "home") { selectOnHome(id, false); return; }
+  const { q } = route(); q.set("t", id); q.delete("sector"); go("/app/map?" + q.toString());
+}
+function downloadActivity() {
+  const url = URL.createObjectURL(new Blob([activityCsv(S.events, S.snap.sectors, S.snap.symbol)], { type: "text/csv" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: "vantage-activity.csv" });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+async function askTransfer(text) {
+  const to = String(text || "").trim(), bad = m => (toast("error", "Check the address", m), false);
+  if (!/^0x[0-9a-fA-F]{40}$/.test(to)) return bad("Enter a full wallet address: 0x followed by 40 characters.");
+  if (/^0x0{40}$/.test(to)) return bad("The zero address can't own the contract.");
+  const low = to.toLowerCase();
+  if (low === S.account) return bad("That wallet already owns the contract.");
+  if (low === CONTRACT) return bad("That is the game contract itself. Ownership would be lost for good.");
+  let isContract = false;
+  try { isContract = (await rpc("eth_getCode", [to, "latest"])) !== "0x"; } catch { return bad("Couldn't check that address. Try again."); }
+  const account = S.account;
+  const ok = await confirmDialog({ title: "Transfer ownership?", danger: true, confirmText: "Transfer", requireText: to.slice(-6),
+    body: `<p class="modal-addr">${esc(to)}</p><p>This wallet gets every owner control and you lose them immediately. If the address is wrong, this can't be undone.</p>${isContract ? '<p class="down">This address has contract code. If it can\'t send owner transactions, control is lost.</p>' : ""}` });
+  return ok && S.account === account ? transferOwnership(to) : false;
 }
 /* Selecting on the landing page opens the buying console without leaving the page. */
 function selectOnHome(id, fromHero) {
@@ -80,6 +108,14 @@ document.addEventListener("click", e => {
   else if (a === "mapview") { S.mapView = el.dataset.value; render(); }
   else if (a === "checkpoint") checkpoint();
   else if (a === "pause") askPause(el.dataset.value === "1");
+  else if (a === "admintab") { S.adminTab = el.dataset.value; render(); }
+  else if (a === "export") downloadActivity();
+  else if (a === "copy") navigator.clipboard?.writeText(el.dataset.text).then(() => toast("success", "Address copied", "", 2500), () => toast("error", "Couldn't copy", "Select the address and copy it yourself."));
+  else if (a === "random") {
+    const where = el.dataset.where, id = randomOpen(where === "home" ? S.homeSel : S.selected);
+    if (id === null) toast("info", "Nothing open", "Every territory has an owner.");
+    else showTerritory(where, id);
+  }
   else if (a === "currency") { cancelFlow(); S.currency = el.dataset.value; S.flow = { kind: "idle" }; render(); }
   else if (a === "retry") { S.snapErr = null; S.loading = true; render(); refresh(); }
   else if (a === "more") { S.actShown += 50; render(); }
@@ -93,8 +129,16 @@ document.addEventListener("submit", async e => {
 const ADMIN = {
   deposit: d => depositRewards(d.deposit),
   buyback: d => withdrawBuyback(d.buyback),
-  prices: d => setTestPrices(d.ethUsd, d.tokenUsd)
+  prices: d => setTestPrices(d.ethUsd, d.tokenUsd),
+  transfer: d => askTransfer(d.newOwner)
 };
+document.addEventListener("submit", e => {
+  const form = e.target.closest("[data-finder]"); if (!form) return;
+  e.preventDefault();
+  const id = findTerritory(String(new FormData(form).get("code")));
+  if (id === null) toast("info", "Territory not found", "Use a sector code (AIC, SEM, NRG or HLT) and a number from 1 to 64.");
+  else showTerritory(form.dataset.finder, id);
+});
 document.addEventListener("submit", async e => {
   const form = e.target.closest("[data-admin]"); if (!form) return;
   e.preventDefault();

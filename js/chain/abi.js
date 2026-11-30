@@ -11,7 +11,7 @@ export const SEL = {
   acquireWithEth: "2dcef7e7", acquireWithToken: "2830a30e", saveOutpost: "47745e12",
   withdrawEth: "a0ef91df", withdrawToken: "ca628c78", claimRewards: "372500ab",
   // owner actions (checkpoint is open to anyone)
-  setPaused: "16c38b3c", depositReward: "1e2720ff", withdrawBuyback: "ada98ab2", checkpoint: "c2c4c5c1",
+  transferOwnership: "f2fde38b", treasury: "61d027b3", setPaused: "16c38b3c", depositReward: "1e2720ff", withdrawBuyback: "ada98ab2", checkpoint: "c2c4c5c1",
   // price source, ERC-20 and the testnet token faucet
   setPrices: "05fefda7",
   prices: "d3419bf3", totalSupply: "18160ddd", symbol: "95d89b41", balanceOf: "70a08231", allowance: "dd62ed3e",

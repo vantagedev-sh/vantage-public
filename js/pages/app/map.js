@@ -6,6 +6,7 @@ import { SLIPPAGE_BPS, cancelFlow } from "../../wallet/transactions.js";
 import { addr, empty, labelFor, legend, paidText, srcTag, txLink } from "../../ui/components.js";
 import { grid } from "../../ui/grid.js";
 import { cube, cubeControls, cubeLegend } from "../../ui/cube.js";
+import { finder } from "../../ui/finder.js";
 import { snapOrLoading } from "./shared.js";
 import { blockedReason, saleBanner } from "./sale.js";
 import { outpostSection } from "./outpost.js";
@@ -34,6 +35,7 @@ export function mapPage(q) {
     <div class="toolbar"><div style="display:flex;gap:10px;align-items:center">${srcTag(sn.source)}<div class="seg" role="group" aria-label="Map view">${view("cube", "3D cube")}${view("flat", "Flat")}</div>${sn.paused ? '<span class="warn" style="font-size:12px">Acquisitions paused</span>' : ""}</div>
     <div class="ministats"><div><span>Owned</span>${owned}/${total}</div><div><span>Claimed</span>${pct(owned, total)}</div><div><span>Floor</span>${floor !== null ? fmtEth(floor) + " ETH" : "—"}</div></div></div>
     <div class="scroll-x" style="margin-top:16px"><div class="seg" role="tablist" aria-label="Sector filter">${mobile && !is3d ? "" : chip(!active, base, "All sectors")}${sn.sectors.map(s => chip(shown?.id === s.id, withSector(s.slug), `<span class="mono subtle" style="font-size:10.5px">${s.code}</span> ${esc(s.name)}`)).join("")}</div></div>
+    <div style="margin-top:12px">${finder("map")}</div>
     <div class="canvas" id="canvas" data-tiphost><div class="grid-bg"></div><div style="position:relative" data-map>${is3d ? cube(sn, { id: "map", selected: sel, face: active ? active.id : null }) + cubeControls(sn, "map") : grid(sn, { sectorIds: ids, selected: sel })}</div></div>
     <div style="margin-top:16px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center">${is3d ? cubeLegend(!!S.account && LIVE) : legend(!!S.account && LIVE)}<p class="faint only-d" style="font-size:11.5px;display:flex;gap:6px;align-items:center"><span class="kbd">←↑→↓</span> move <span class="kbd">Enter</span> inspect <span class="kbd">Esc</span> close</p></div>
   </section>

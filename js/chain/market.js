@@ -62,6 +62,16 @@ function decodeOutpost(w) {
   return name || message || style ? { style, name, message } : null;
 }
 
+/* Extra figures only the Admin page needs. */
+export async function readAdmin(snap) {
+  const f = await readFixed();
+  const bal = a => rpc("eth_getBalance", [a, "latest"]).then(BigInt);
+  const [treasury, eth, token, priceOwnerEth] = await Promise.all([
+    call(SEL.treasury), bal(CONTRACT), callAt(snap.token, SEL.balanceOf, padAddr(CONTRACT)), f.priceOwner ? bal(f.priceOwner) : null
+  ]);
+  return { treasury: wAddr(words(treasury)[0]), source: f.source, eth, token: W(words(token)[0]), priceOwnerEth };
+}
+
 export async function readAccount(account, token) {
   const a = padAddr(account);
   const [acct, bal] = await Promise.all([call(SEL.getAccount, a), callAt(token, SEL.balanceOf, a)]);

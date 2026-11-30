@@ -147,6 +147,7 @@ export function saveOutpost(id, style, name, message) {
 
 /* ── Owner actions ── */
 const toGame = (kind, args, done) => simpleTx(kind, { to: CONTRACT, data: "0x" + SEL[args[0]] + args.slice(1).map(pad).join("") }, done);
+export const transferOwnership = to => simpleTx("transfer", { to: CONTRACT, data: "0x" + SEL.transferOwnership + padAddr(to) }, "Ownership transferred");
 export const setPaused = value => toGame("pause", ["setPaused", value ? 1 : 0], value ? "Acquisitions paused" : "Acquisitions resumed");
 /** Open to anyone: samples the market cap, which can unlock a price level. */
 export const checkpoint = () => toGame("checkpoint", ["checkpoint"], "Market cap checked");

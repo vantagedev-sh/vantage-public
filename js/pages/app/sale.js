@@ -1,6 +1,7 @@
 /* Sale phase: presale rules before activation, price levels after it. */
 import { fmtUsd } from "../../lib/format.js";
 import { S } from "../../state.js";
+import { countdown } from "../../ui/countdown.js";
 
 export const PRESALE_LIMIT = 5;
 const LEVEL_HOLD = 3600;
@@ -28,10 +29,10 @@ export function blockedReason(sn, t) {
 export function saleBanner(sn) {
   const st = sn.state; if (!st) return "";
   let title, body, action = "";
-  if (st.now < st.startTime) { title = "Sale not started"; body = "Opens " + when(st.startTime) + "."; }
+  if (st.now < st.startTime) { title = "Sale not started"; body = "Opens in " + countdown(st.startTime - st.now) + " (" + when(st.startTime) + ")."; }
   else if (inPresale(sn)) {
     title = "Presale";
-    body = `Unclaimed territories cost ${fmtUsd(st.claimPriceUsd)}, up to ${PRESALE_LIMIT} per wallet. Takeovers and rewards begin in ${duration(st.activationTime - st.now)} (${when(st.activationTime)}).${S.account && S.acct ? ` You've used ${S.acct.presaleClaims} of ${PRESALE_LIMIT}.` : ""}`;
+    body = `Unclaimed territories cost ${fmtUsd(st.claimPriceUsd)}, up to ${PRESALE_LIMIT} per wallet. Takeovers and rewards begin in ${countdown(st.activationTime - st.now)} (${when(st.activationTime)}).${S.account && S.acct ? ` You've used ${S.acct.presaleClaims} of ${PRESALE_LIMIT}.` : ""}`;
   } else {
     title = "Open market · level " + st.level + " of 3";
     body = `Unclaimed territories cost ${fmtUsd(st.claimPriceUsd)}. Owned territories can be taken over at their current price.`;

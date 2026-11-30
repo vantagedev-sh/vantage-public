@@ -1,6 +1,10 @@
 /* Territory grid renderer. */
 import { eq, esc, fmtEth, label } from "../lib/format.js";
 import { S } from "../state.js";
+import { accentOf } from "../data/accents.js";
+
+/* Your own tiles take their outpost accent. */
+const tint = t => t.outpost && eq(t.owner, S.account) ? `style="background:${accentOf(t.outpost.style)[1]}"` : "";
 
 function shade(t) { if (eq(t.owner, S.account)) return "me"; if (!t.owned) return "av"; return t.count >= 5 ? "o5" : t.count >= 3 ? "o3" : t.count >= 2 ? "o2" : "o1"; }
 export function grid(snap, { sectorIds = null, interactive = true, variant = "full", selected = null } = {}) {
@@ -13,9 +17,9 @@ export function grid(snap, { sectorIds = null, interactive = true, variant = "fu
       : `<div class="sb-h"><div style="min-width:0"><span class="c">${s.code}</span><span class="n">${esc(s.name)}</span></div><span class="o tab">${owned}<span class="faint">/${s.count}</span></span></div>`;
     const body = tiles.map(t => {
       const c = "tile " + shade(t) + (t.owned ? " own" : "") + (t.id === selected ? " sel" : "");
-      if (!interactive) return `<div class="${c}" data-tid="${t.id}"></div>`;
+      if (!interactive) return `<div class="${c}" data-tid="${t.id}" ${tint(t)}></div>`;
       const st = !t.owned ? "available" : eq(t.owner, S.account) ? "owned by you" : "owned";
-      return `<button class="${c}" data-tile="${t.id}" data-idx="${t.index}" data-cols="${cols}" tabindex="${(selected !== null ? t.id === selected : t.index === 0) ? 0 : -1}" aria-label="${label(s.code, t.index)}, ${st}, ${fmtEth(t.price)} ETH" aria-pressed="${t.id === selected}"></button>`;
+      return `<button class="${c}" ${tint(t)} data-tile="${t.id}" data-idx="${t.index}" data-cols="${cols}" tabindex="${(selected !== null ? t.id === selected : t.index === 0) ? 0 : -1}" aria-label="${label(s.code, t.index)}, ${st}, ${fmtEth(t.price)} ETH" aria-pressed="${t.id === selected}"></button>`;
     }).join("");
     return `<div style="min-width:0">${head}<div class="tiles ${variant !== "full" ? "sm" : ""}" style="grid-template-columns:repeat(${cols},minmax(0,1fr))" ${interactive ? `role="group" aria-label="${esc(s.name)} territories"` : ""}>${body}</div></div>`;
   }).join("")}</div>`;

@@ -1,16 +1,14 @@
 /* Outpost: a name, short message and accent colour the owner can attach to a territory. */
 import { eq, esc } from "../../lib/format.js";
 import { S } from "../../state.js";
-
-/* The contract stores `style` as an opaque number; the site reads it as an accent colour. */
-const ACCENTS = [["Lime", "#C6F432"], ["Blue", "#6EA8FE"], ["Violet", "#B79CFF"], ["Amber", "#F5B544"], ["Coral", "#FF7A70"]];
+import { ACCENTS, accentOf } from "../../data/accents.js";
 
 export function outpostSection(t) {
   if (S.snap.source !== "live" || !t.owned) return "";
   const mine = eq(t.owner, S.account), o = t.outpost;
   if (!mine && !o) return "";
   let out = `<section><h3 class="label" style="margin-bottom:10px">Outpost</h3>`;
-  if (o) out += `<div class="outpost" style="border-left-color:${ACCENTS[o.style % ACCENTS.length][1]}">${o.name ? `<p class="n">${esc(o.name)}</p>` : ""}${o.message ? `<p class="m">${esc(o.message)}</p>` : ""}</div>`;
+  if (o) { const [accent, color] = accentOf(o.style); out += `<div class="outpost" style="border-left-color:${color}">${o.name ? `<p class="n">${esc(o.name)}</p>` : ""}${o.message ? `<p class="m">${esc(o.message)}</p>` : ""}<p class="a"><i style="background:${color}"></i>${accent} accent</p></div>`; }
   if (mine) {
     const d = S.drafts[t.id] || o || { style: 0, name: "", message: "" };
     const busy = S.wd.kind !== "idle", saving = busy && S.wd.action === "outpost";
@@ -19,7 +17,7 @@ export function outpostSection(t) {
       <label>Message<textarea name="message" maxlength="80" rows="2" placeholder="Up to 80 bytes">${esc(d.message)}</textarea></label>
       <label>Accent<select name="style">${ACCENTS.map((a, i) => `<option value="${i}" ${Number(d.style) % ACCENTS.length === i ? "selected" : ""}>${a[0]}</option>`).join("")}</select></label>
       <button class="btn btn-secondary btn-sm" ${busy ? "disabled" : ""}>${saving ? '<span class="spin"></span>' + (S.wd.kind === "sign" ? "Confirm in wallet" : "Saving") : "Save outpost"}</button>
-      <p class="faint" style="font-size:11.5px">Stored publicly on-chain and cleared from view if someone takes over this territory.</p>
+      <p class="faint" style="font-size:11.5px">Changes apply after you save and the transaction confirms. The accent colours this tile on your map. Stored publicly on-chain and cleared from view if someone takes over this territory.</p>
     </form>`;
   }
   return out + "</section>";

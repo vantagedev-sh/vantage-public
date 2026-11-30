@@ -58,7 +58,8 @@ export async function readMarket() {
 /* Outpost struct: style, name, then an 80-byte message across three words. */
 function decodeOutpost(w) {
   const name = text(w[1]), message = text(w[2] + w[3] + w[4]), style = Number(W(w[0]));
-  return name || message ? { style, name, message } : null;
+  // An accent on its own counts. All zeros means nothing is saved (which also looks like plain Lime).
+  return name || message || style ? { style, name, message } : null;
 }
 
 export async function readAccount(account, token) {

@@ -8,11 +8,19 @@ import { cancelFlow, checkpoint, confirmAcquire, depositRewards, faucet, prepare
 import { toast } from "./ui/toast.js";
 import { go, route } from "./router.js";
 import { render } from "./render.js";
+import { showFace, toggleSpin } from "./ui/cube.js";
 import { onScrollNav } from "./ui/effects.js";
 
 function scrollToId(id) {
   const el = document.getElementById(id);
   if (el) { el.scrollIntoView({ behavior: "smooth", block: "start" }); S.navOpen = false; document.querySelector(".mobile-menu")?.classList.remove("open"); }
+}
+/* Selecting on the landing page opens the buying console without leaving the page. */
+function selectOnHome(id, fromHero) {
+  if (id !== S.homeSel && !["sign", "pending"].includes(S.flow.kind)) { cancelFlow(); S.flow = { kind: "idle" }; }
+  S.homeSel = id; render();
+  if (fromHero) scrollToId("markets");
+  else if (matchMedia("(max-width: 1023px)").matches) scrollToId("inspect");
 }
 document.addEventListener("click", e => {
   const el = e.target.closest("[data-act],[data-tile],[data-scroll],[data-href],[data-metric],[data-filter]");
@@ -28,7 +36,8 @@ document.addEventListener("click", e => {
   if (el.dataset.filter) { S.actFilter = el.dataset.filter; S.actShown = 50; render(); return; }
   if (el.dataset.tile !== undefined) {
     const id = Number(el.dataset.tile);
-    if (el.closest("[data-preview]")) { S.homeSel = id; render(); return; }
+    const home = el.closest("[data-home]");
+    if (home) { selectOnHome(id, home.dataset.home === "hero"); return; }
     const sm = el.closest("[data-sectormap]");
     if (sm) { go("/app/map?sector=" + sm.dataset.sectormap + "&t=" + id); return; }
     const { q } = route(); q.set("t", id); go("/app/map?" + q.toString()); return;
@@ -46,6 +55,15 @@ document.addEventListener("click", e => {
   else if (a === "cancelflow") { cancelFlow(); S.flow = { kind: "idle" }; render(); }
   else if (a === "withdraw") withdraw(el.dataset.kind);
   else if (a === "faucet") faucet();
+  else if (a === "cubeface") {
+    const id = el.dataset.cubeId, face = Number(el.dataset.face);
+    if (id === "map") { const { q } = route(); q.set("sector", S.snap.sectors[face].slug); go("/app/map?" + q.toString()); }
+    showFace(id, face);
+  }
+  else if (a === "cubespin") { const on = toggleSpin(el.dataset.cubeId); el.textContent = on ? "Stop spin" : "Spin"; el.setAttribute("aria-pressed", on); }
+  else if (a === "cubefilter") { S.cubeFilter = el.dataset.value; render(); }
+  else if (a === "clearhome") { if (!["sign", "pending"].includes(S.flow.kind)) { cancelFlow(); S.flow = { kind: "idle" }; } S.homeSel = null; render(); }
+  else if (a === "mapview") { S.mapView = el.dataset.value; render(); }
   else if (a === "checkpoint") checkpoint();
   else if (a === "pause") { const on = el.dataset.value === "1"; if (confirm(on ? "Pause all acquisitions?" : "Resume acquisitions?")) setPaused(on); }
   else if (a === "currency") { cancelFlow(); S.currency = el.dataset.value; S.flow = { kind: "idle" }; render(); }
@@ -86,12 +104,12 @@ document.addEventListener("keydown", e => {
   const mv = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: +t.dataset.cols, ArrowUp: -t.dataset.cols }[e.key];
   if (mv === undefined) return;
   e.preventDefault();
-  const tiles = [...t.parentElement.querySelectorAll("[data-tile]")], i = +t.dataset.idx;
+  const tiles = [...t.closest(".tiles, .cf-grid").querySelectorAll("[data-tile]")], i = +t.dataset.idx;
   tiles[Math.min(tiles.length - 1, Math.max(0, i + mv))]?.focus();
 });
 document.addEventListener("mouseover", e => {
-  const t = e.target.closest?.("[data-map] [data-tile]"), c = document.getElementById("canvas");
-  c?.querySelector(".tip")?.remove();
+  const t = e.target.closest?.("[data-tiphost] [data-tile]"), c = t?.closest("[data-tiphost]");
+  document.querySelector(".tip")?.remove();
   if (!t || !c || !S.snap) return;
   const tr = S.snap.territories[+t.dataset.tile], s = S.snap.sectors[tr.sectorId], cr = c.getBoundingClientRect(), r = t.getBoundingClientRect();
   const tip = document.createElement("div"); tip.className = "tip";

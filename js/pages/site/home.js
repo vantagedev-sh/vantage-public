@@ -1,47 +1,88 @@
-/* Marketing home page and animated hero. */
+/* Marketing home page: the live territory cube, ticker and buying console. */
+import { LIVE, NET } from "../../config.js";
 import { SECTOR_META } from "../../data/sectors.js";
-import { fmtUsd, label } from "../../lib/format.js";
-import { buildPreview, withUsd } from "../../data/preview.js";
+import { ago, esc, fmtEth, fmtUsd, label, pct } from "../../lib/format.js";
 import { S } from "../../state.js";
-import { legend, srcTag } from "../../ui/components.js";
-import { grid } from "../../ui/grid.js";
+import { addr, srcTag } from "../../ui/components.js";
+import { cube, cubeControls, cubeLegend } from "../../ui/cube.js";
+import { outpostCard } from "../app/outpost.js";
+import { purchasePanel } from "../app/map.js";
+import { inPresale, saleBanner } from "../app/sale.js";
+
+/* The cube, or why it can't be shown yet. Live deployments only ever show chain data here. */
+function cubeOrWait(id, options) {
+  if (S.snap) return cube(S.snap, { id, ...options });
+  if (S.snapErr) return `<div class="cube-wait"><p>Couldn't read the territory contract.</p><button class="btn btn-secondary btn-sm" data-act="retry">Retry</button></div>`;
+  return `<div class="cube-wait"><span class="spin"></span><p>Reading ${NET.name}…</p></div>`;
+}
+const source = () => srcTag(S.snap ? S.snap.source : "live");
+
+function hudStats() {
+  const ts = S.snap?.territories, owned = ts?.filter(t => t.owned).length;
+  const open = ts?.filter(t => !t.owned) || [], floor = open.length ? open.reduce((m, t) => t.priceUsd < m ? t.priceUsd : m, open[0].priceUsd) : null;
+  const cell = (k, v) => `<div><dt class="label">${k}</dt><dd>${v}</dd></div>`;
+  return `<dl class="hud-stats">${cell("Owned", ts ? owned : "—")}${cell("Available", ts ? ts.length - owned : "—")}${cell("Claim from", floor !== null ? fmtUsd(floor) : "—")}</dl>`;
+}
+function ticker() {
+  const sn = S.snap; if (!sn) return "";
+  const items = [];
+  items.push(sn.source === "live" ? `Live on <b>${NET.name}</b>` : `<b>Sample data</b> · illustrative only`);
+  if (sn.state) items.push(inPresale(sn) ? `Presale open · <b>${fmtUsd(sn.state.claimPriceUsd)}</b> per territory` : `Open market · level <b>${sn.state.level}</b>`);
+  if (sn.source === "live") S.events.slice(0, 8).forEach(e => { const s = sn.sectors[e.sectorId]; items.push(`<b>${label(s.code, e.territoryId - s.first)}</b> ${e.previousOwner ? "taken over" : "claimed"} · ${fmtUsd(e.priceUsd)}${e.ts ? " · " + ago(e.ts) : ""}`); });
+  sn.sectors.forEach(s => { const n = sn.territories.filter(t => t.sectorId === s.id && t.owned).length; items.push(`${esc(s.name)} <b>${n}/${s.count}</b> owned`); });
+  while (items.length < 10) items.push(...items.slice(0, 10 - items.length));
+  const row = items.map(i => `<span>${i}</span>`).join("");
+  // The negative delay keeps the strip moving smoothly when the page is redrawn.
+  return `<div class="ticker" aria-hidden="true"><div class="track" style="animation-delay:-${(Date.now() % 40000) / 1000}s">${row}${row}</div></div>`;
+}
+
+function inspector() {
+  const sn = S.snap; if (!sn) return `<p class="label">Inspect</p><p class="muted" style="margin-top:12px;font-size:13px">Waiting for chain data…</p>`;
+  const t = S.homeSel !== null ? sn.territories[S.homeSel] : null;
+  if (!t) {
+    const rows = sn.sectors.map(s => { const n = sn.territories.filter(x => x.sectorId === s.id && x.owned).length; return `<li><button data-act="cubeface" data-cube-id="market" data-face="${s.id}"><span class="row"><span>${s.code} · ${esc(s.name)}</span><span>${n}/${s.count}</span></span><span class="meter"><i style="width:${n / s.count * 100}%"></i></span></button></li>`; }).join("");
+    return `<p class="label">Select a territory</p><p class="muted" style="margin-top:10px;font-size:13px">Pick any tile on the cube to see who owns it, its price, and buy it here.</p><p class="label" style="margin-top:22px">Sector occupancy</p><ul class="occupancy">${rows}</ul>`;
+  }
+  const s = sn.sectors[t.sectorId], next = t.priceUsd * BigInt(10000 + sn.stepBps) / 10000n;
+  return `<div class="fade"><div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start"><div><div class="label">${esc(s.name)}</div><div class="mono" style="margin-top:4px;font-size:26px;letter-spacing:-.02em">${label(s.code, t.index)}</div></div><button class="btn btn-ghost btn-sm" style="padding:0 8px" data-act="clearhome" aria-label="Clear selection">&times;</button></div>
+  <dl class="meta mono" style="margin-top:14px;font-size:12px"><div><dt>Status</dt><dd class="${t.owned ? "muted" : "lime"}">${t.owned ? "Owned" : "Available"}</dd></div><div><dt>Owner</dt><dd>${!t.owned ? "None" : t.owner ? addr(t.owner) : "Sample owner"}</dd></div><div><dt>${t.owned ? "Takeover price" : "Price"}</dt><dd>${fmtUsd(t.priceUsd)}</dd></div><div><dt>In ETH</dt><dd class="muted">≈ ${fmtEth(t.price, 6)} ETH</dd></div><div><dt>Next price</dt><dd class="muted">${fmtUsd(next)}</dd></div><div><dt>Acquisitions</dt><dd class="muted">${t.count}</dd></div></dl>
+  ${t.outpost ? `<div style="margin-top:14px">${outpostCard(t.outpost)}</div>` : ""}
+  <div style="margin-top:18px">${purchasePanel(t)}</div>
+  <a class="btn btn-ghost btn-sm w-full" style="margin-top:12px" href="#/app/map?t=${t.id}">Open in Market Map</a></div>`;
+}
 
 export function homePage() {
-  const P = [["01", "Explore", "Discover markets and sectors through an interactive territory system.", "a000a000a"], ["02", "Acquire", "Compete for available territories through on-chain transactions.", "0000b0000"], ["03", "Build", "Develop your portfolio and establish your position in the market.", "aa0ab0000"]];
+  const P = [["01", "Explore", "Discover markets and sectors through an interactive territory cube.", "a000a000a"], ["02", "Acquire", "Compete for available territories through on-chain transactions.", "0000b0000"], ["03", "Build", "Develop your portfolio and establish your position in the market.", "aa0ab0000"]];
   const glyph = g => `<span class="glyph">${[...g].map(c => `<i class="${c === "a" ? "a" : c === "b" ? "b" : ""}"></i>`).join("")}</span>`;
-  const STEPS = [["Connect your wallet", "Use any EVM wallet on Robinhood Chain. VANTAGE never holds your keys."], ["Explore available territories", "Scan four sectors on the Market Map. Every tile shows its live state and price."], ["Select a territory", "Inspect owner, price, the price after the next acquisition, and full on-chain history."], ["Confirm your transaction", "Review the exact amount and fees, then sign. A maximum price protects you if it moves."], ["Build your portfolio", "Track holdings, cost basis and rewards. If someone takes over your territory, your proceeds are credited for you to withdraw."]];
-  const ps = S.homePreview || (S.homePreview = buildPreview(7));
-  return `<main>
-  <section class="hero"><div class="wrap g">
+  const STEPS = [["Connect your wallet", "Use any EVM wallet on Robinhood Chain. VANTAGE never holds your keys."], ["Explore available territories", "Spin the cube: one face per sector. Lit tiles are owned, dark tiles are open."], ["Select a territory", "Inspect owner, price and the price after the next acquisition."], ["Confirm your transaction", "Review the exact amount and fees, then sign. A maximum price protects you if it moves."], ["Build your portfolio", "Track holdings, cost basis and rewards. If someone takes over your territory, your proceeds are credited for you to withdraw."]];
+  const filter = (v, l) => `<button class="${S.cubeFilter === v ? "on" : ""}" data-act="cubefilter" data-value="${v}" aria-pressed="${S.cubeFilter === v}">${l}</button>`;
+  return `<main class="tech">
+  <section class="hero"><div class="hero-fx" aria-hidden="true"><span class="glow g1"></span><span class="glow g2"></span><span class="horizon"></span><span class="scan"></span></div><div class="wrap g">
     <div>
-      <p class="label reveal" style="display:inline-flex;align-items:center;gap:8px"><span style="width:6px;height:6px;border-radius:50%;background:var(--lime)"></span>On-chain market strategy · Robinhood Chain</p>
+      <p class="label reveal" style="display:inline-flex;align-items:center;gap:8px"><span class="dot pulse" style="width:6px;height:6px;border-radius:50%;background:var(--lime)"></span>On-chain market strategy · Robinhood Chain</p>
       <h1 class="reveal">The market is<br>your <span class="lime">territory.</span></h1>
       <p class="lead reveal">A new kind of on-chain market strategy. Explore sectors, acquire territories, and build your position on Robinhood Chain.</p>
-      <div class="cta reveal"><a class="btn btn-primary btn-lg" href="#/app/map">Explore Markets</a><button class="btn btn-secondary btn-lg" data-scroll="product">Discover VANTAGE</button></div>
-      <dl class="facts reveal"><div><dt class="label">Sectors</dt><dd>${SECTOR_META.length}</dd></div><div><dt class="label">Settlement</dt><dd>On-chain</dd></div><div><dt class="label">Network</dt><dd>L2 · ETH gas</dd></div></dl>
+      <div class="cta reveal"><button class="btn btn-primary btn-lg" data-scroll="markets">Claim a territory</button><button class="btn btn-secondary btn-lg" data-scroll="product">Discover VANTAGE</button></div>
+      <dl class="facts reveal"><div><dt class="label">Sectors</dt><dd>${SECTOR_META.length}</dd></div><div><dt class="label">Territories</dt><dd>256</dd></div><div><dt class="label">Network</dt><dd>L2 · ETH gas</dd></div></dl>
     </div>
-    <div class="reveal" style="position:relative"><div class="grid-bg" style="position:absolute;inset:-32px -40px;opacity:.7;-webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)"></div><div id="hero-visual"></div></div>
+    <div class="hud reveal" data-home="hero" data-tiphost><div class="hud-bar"><span>vantage://territory-cube</span>${source()}</div>${cubeOrWait("hero", {})}${S.snap ? cubeControls(S.snap, "hero") : ""}${hudStats()}</div>
+  </div></section>
+  ${ticker()}
+
+  <section class="sec" id="markets"><div class="wrap in">
+    <div class="reveal"><p class="label">Territory console</p><h2 class="h2" style="max-width:640px">Four sectors on one cube. See what's owned. Claim what isn't.</h2></div>
+    ${S.snap?.state ? `<div style="margin-top:28px">${saleBanner(S.snap)}</div>` : ""}
+    <div class="hud console">
+      <div class="viewer" data-home="market" data-tiphost><div class="hud-bar"><span style="display:flex;gap:10px;align-items:center">${source()}${LIVE ? "<span>Ownership read from the contract</span>" : "<span>Illustrative states</span>"}</span><div class="seg" role="group" aria-label="Highlight territories">${filter("all", "All")}${filter("owned", "Owned")}${filter("available", "Available")}</div></div>
+        ${cubeOrWait("market", { selected: S.homeSel, filter: S.cubeFilter })}
+        <div class="console-tools">${S.snap ? cubeControls(S.snap, "market") : ""}${cubeLegend(LIVE && !!S.account)}</div></div>
+      <aside class="inspect" id="inspect" aria-live="polite">${inspector()}</aside>
+    </div>
   </div></section>
 
   <section class="sec" id="product"><div class="wrap in">
     <div class="reveal"><p class="label">Product</p><h2 class="h2" style="max-width:640px">Every sector is a board. Every tile is a position you can hold.</h2></div>
     <div class="pillars">${P.map(p => `<article class="reveal"><div style="display:flex;justify-content:space-between;align-items:center"><span class="mono subtle" style="font-size:11px">${p[0]}</span>${glyph(p[3])}</div><h3>${p[1]}</h3><p>${p[2]}</p></article>`).join("")}</div>
-  </div></section>
-
-  <section class="sec" id="markets"><div class="wrap in">
-    <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:24px">
-      <div class="reveal"><p class="label">Markets</p><h2 class="h2" style="max-width:560px">Four sectors. Two hundred fifty-six territories. One map.</h2></div>
-      <ul class="chips reveal">${SECTOR_META.map(s => `<li><span class="mono subtle" style="font-size:10.5px;margin-right:6px">${s.code}</span>${s.name}</li>`).join("")}</ul>
-    </div>
-    <div class="panel reveal" style="margin-top:48px;border-radius:10px">
-      <div class="panel-h" style="flex-wrap:wrap"><div class="l">${srcTag("preview")}<span class="subtle" style="font-size:12px">Illustrative states. Live data lives in the app.</span></div>${legend(false)}</div>
-      <div style="display:grid;grid-template-columns:minmax(0,1fr) auto" id="mp" class="mp">
-        <div style="position:relative;padding:28px"><div class="grid-bg" style="position:absolute;inset:0;opacity:.5;pointer-events:none"></div><div style="position:relative" data-preview>${grid(ps, { variant: "compact", selected: S.homeSel ?? null })}</div></div>
-        <aside style="width:300px;border-left:1px solid var(--line);padding:20px" class="only-d" aria-live="polite">${previewInspect(ps)}</aside>
-      </div>
-      <div class="only-sm" style="border-top:1px solid var(--line);padding:20px">${previewInspect(ps)}</div>
-    </div>
-    <p class="faint" style="margin-top:16px;font-size:12px">Launch configuration: 64 territories per sector. Live counts come from the contract.</p>
   </div></section>
 
   <section class="sec" id="how"><div class="wrap in howg">
@@ -55,37 +96,14 @@ export function homePage() {
   </div></section>
   </main>`;
 }
-function previewInspect(ps) {
-  const t = S.homeSel != null ? ps.territories[S.homeSel] : null;
-  if (!t) return `<div class="label">Inspect</div><p class="muted" style="margin-top:12px;font-size:13px">Select any tile to read its state. Each tile is one territory inside a market sector, with its own price and ownership history.</p>`;
-  const s = ps.sectors[t.sectorId];
-  return `<div class="fade"><div class="label">${s.name}</div><div class="mono" style="margin-top:6px;font-size:24px;letter-spacing:-.02em">${label(s.code, t.index)}</div>
-  <dl class="meta mono" style="margin-top:16px;font-size:12px"><div><dt>Status</dt><dd class="${t.owned ? "muted" : "lime"}">${t.owned ? "Owned" : "Available"}</dd></div><div><dt>Price</dt><dd>${fmtUsd(t.priceUsd)}</dd></div><div><dt>Next price</dt><dd class="muted">${fmtUsd(t.priceUsd * BigInt(10000 + ps.stepBps) / 10000n)}</dd></div><div><dt>Acquisitions</dt><dd class="muted">${t.count}</dd></div></dl>
-  <a class="btn btn-primary w-full" style="margin-top:24px" href="#/app/map?t=${t.id}">Open in Market Map</a></div>`;
-}
-let heroTimer = null;
-export function stopHero() { clearInterval(heroTimer); heroTimer = null; }
+/* A light "signal" on random owned tiles of the hero cube. It highlights real state and changes none. */
+let pulseTimer = null;
+export function stopHero() { clearInterval(pulseTimer); pulseTimer = null; }
 export function startHero() {
-  const el = document.getElementById("hero-visual"); if (!el) return;
-  let snap = buildPreview(11), last = null, seed = 3;
-  const draw = () => {
-    const owned = snap.territories.filter(t => t.owned).length, total = snap.territories.length;
-    el.innerHTML = `<div class="window"><div class="bar-t"><span class="mono subtle" style="font-size:11px">vantage / market-map</span>${srcTag("preview")}</div>
-    <div class="body"><div style="padding:20px">${grid(snap, { interactive: false, variant: "hero", selected: last?.id ?? null })}</div>
-    <div class="side"><div><div class="label">Claimed</div><div class="mono tab" style="margin-top:6px;font-size:20px">${owned}<span class="subtle" style="font-size:12px">/${total}</span></div><div class="bar lime" style="margin-top:12px"><i style="width:${owned / total * 100}%"></i></div></div>
-    <div style="flex:1"><div class="label">Latest claim</div>${last ? `<div class="fade" style="margin-top:8px"><div class="mono lime" style="font-size:14px">${last.label}</div><div class="mono subtle" style="font-size:11px">${fmtUsd(last.priceUsd)}</div></div>` : `<p class="mono faint" style="margin-top:8px;font-size:11px">Waiting…</p>`}
-    <div style="margin-top:20px">${snap.sectors.map(s => { const ts = snap.territories.filter(t => t.sectorId === s.id), o = ts.filter(t => t.owned).length; return `<div style="margin-top:8px"><div class="mono subtle" style="display:flex;justify-content:space-between;font-size:10.5px"><span>${s.code}</span><span>${Math.round(o / ts.length * 100)}%</span></div><div class="bar" style="margin-top:4px;height:3px"><i style="width:${o / ts.length * 100}%"></i></div></div>`; }).join("")}</div></div></div></div></div>`;
-    if (last) el.querySelector(`[data-tid="${last.id}"]`)?.classList.add("flash");
-  };
-  draw();
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  heroTimer = setInterval(() => {
-    const av = snap.territories.filter(t => !t.owned);
-    if (av.length < 40) { snap = buildPreview(11); last = null; return draw(); }
-    seed = (seed * 9301 + 49297) % 233280;
-    const p = av[seed % av.length], s = snap.sectors[p.sectorId];
-    last = { id: p.id, label: label(s.code, p.index), priceUsd: p.priceUsd };
-    snap.territories[p.id] = withUsd({ ...p, owned: true, count: p.count + 1 }, p.priceUsd * BigInt(10000 + snap.stepBps) / 10000n);
-    draw();
-  }, 1800);
+  pulseTimer = setInterval(() => {
+    const owned = document.querySelectorAll('[data-home="hero"] .cube-face:not(.away) .tile.own');
+    if (owned.length) owned[Math.floor(Math.random() * owned.length)].classList.add("ping");
+    document.querySelectorAll('[data-home="hero"] .tile.ping').forEach(el => el.addEventListener("animationend", () => el.classList.remove("ping"), { once: true }));
+  }, 700);
 }

@@ -48,6 +48,8 @@ css/
   components.css           Buttons, badges, panels, tables, skeletons
   site.css                 Marketing site (nav, hero, sections, footer, hero window)
   territory.css            Territory tile grid, legend, tooltip
+  cube.css                 3D territory cube and tile hover lift
+  landing.css              Landing page effects, ticker and buying console
   app.css                  App shell, side nav, top bar, map page, detail panel
   toasts.css               Toast notifications
   docs.css                 Documentation page

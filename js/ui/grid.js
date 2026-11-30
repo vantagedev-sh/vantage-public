@@ -4,9 +4,9 @@ import { S } from "../state.js";
 import { accentOf } from "../data/accents.js";
 
 /* Your own tiles take their outpost accent. */
-const tint = t => t.outpost && eq(t.owner, S.account) ? `style="background:${accentOf(t.outpost.style)[1]}"` : "";
+export const tint = t => t.outpost && eq(t.owner, S.account) ? `style="background:${accentOf(t.outpost.style)[1]}"` : "";
 
-function shade(t) { if (eq(t.owner, S.account)) return "me"; if (!t.owned) return "av"; return t.count >= 5 ? "o5" : t.count >= 3 ? "o3" : t.count >= 2 ? "o2" : "o1"; }
+export function shade(t) { if (eq(t.owner, S.account)) return "me"; if (!t.owned) return "av"; return t.count >= 5 ? "o5" : t.count >= 3 ? "o3" : t.count >= 2 ? "o2" : "o1"; }
 export function grid(snap, { sectorIds = null, interactive = true, variant = "full", selected = null } = {}) {
   const secs = sectorIds ? snap.sectors.filter(s => sectorIds.includes(s.id)) : snap.sectors;
   const cls = variant === "hero" ? "sectors mini" : secs.length === 1 ? "sectors one" : "sectors";

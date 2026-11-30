@@ -1,0 +1,58 @@
+/* Landing page: the high-tech layer. Motion stops under prefers-reduced-motion (base.css). */
+.tech{position:relative;overflow:hidden}
+.tech .hero{position:relative;isolation:isolate}
+.hero-fx{position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+.hero-fx .glow{position:absolute;border-radius:50%;filter:blur(80px);opacity:.28;animation:drift 14s ease-in-out infinite alternate}
+.hero-fx .g1{width:520px;height:520px;right:-80px;top:20px;background:#1B9FC4}
+.hero-fx .g2{width:420px;height:420px;left:-140px;top:220px;background:#6C8F10;animation-delay:-7s}
+@keyframes drift{to{transform:translate(-60px,50px) scale(1.12)}}
+.hero-fx .horizon{position:absolute;left:-50%;right:-50%;bottom:-140px;height:420px;background-image:linear-gradient(rgba(110,231,255,.22) 1px,transparent 1px),linear-gradient(90deg,rgba(110,231,255,.22) 1px,transparent 1px);background-size:56px 56px;transform:perspective(420px) rotateX(62deg);transform-origin:50% 0;-webkit-mask-image:linear-gradient(transparent,#000 45%,transparent);mask-image:linear-gradient(transparent,#000 45%,transparent);animation:travel 3.2s linear infinite}
+@keyframes travel{to{background-position:0 56px,0 0}}
+.hero-fx .scan{position:absolute;left:0;right:0;height:160px;top:-160px;background:linear-gradient(transparent,rgba(110,231,255,.07),transparent);animation:scan 7s linear infinite}
+@keyframes scan{to{top:100%}}
+.tech .hero h1 .lime{background:linear-gradient(100deg,#C6F432 20%,#6EE7FF 50%,#C6F432 80%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 6s linear infinite;filter:drop-shadow(0 0 22px rgba(198,244,50,.3))}
+@keyframes shine{to{background-position:-220% 0}}
+.tech .cta .btn-primary{box-shadow:0 0 28px rgba(198,244,50,.35)}
+.tech .hero .g{padding-bottom:64px}
+
+/* Console frames with corner brackets */
+.hud{position:relative;border:1px solid rgba(110,231,255,.2);border-radius:10px;background:linear-gradient(180deg,rgba(13,20,28,.82),rgba(8,10,14,.82));box-shadow:0 30px 90px -30px rgba(27,159,196,.45)}
+.hud::before,.hud::after{content:"";position:absolute;width:18px;height:18px;border:2px solid #6EE7FF;pointer-events:none}
+.hud::before{left:-1px;top:-1px;border-right:0;border-bottom:0;border-radius:10px 0 0 0}
+.hud::after{right:-1px;bottom:-1px;border-left:0;border-top:0;border-radius:0 0 10px 0}
+.hud-bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;padding:11px 16px;border-bottom:1px solid rgba(110,231,255,.14);font:11px var(--mono);color:#8FB7C7}
+.hud-stats{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid rgba(110,231,255,.14)}
+.hud-stats div{padding:12px 16px}.hud-stats div+div{border-left:1px solid rgba(110,231,255,.14)}
+.hud-stats dd{margin-top:4px;font:18px var(--mono);color:#EAFBFF;white-space:nowrap}
+.hud .cube-ctl{padding:0 12px 14px}
+.cube-wait{display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;min-height:360px;padding:24px;text-align:center;font:12px var(--mono);color:#8FB7C7}
+
+/* Ticker */
+.ticker{position:relative;overflow:hidden;border-block:1px solid rgba(110,231,255,.16);background:rgba(110,231,255,.035);white-space:nowrap}
+.ticker .track{display:inline-flex;animation:ticker 40s linear infinite}
+.ticker span{display:inline-flex;align-items:center;gap:8px;padding:11px 26px;font:11.5px var(--mono);color:#8FB7C7;text-transform:uppercase;letter-spacing:.06em}
+.ticker span::before{content:"";width:5px;height:5px;background:var(--lime);transform:rotate(45deg)}
+.ticker b{font-weight:500;color:#EAFBFF}
+@keyframes ticker{to{transform:translateX(-50%)}}
+
+/* Territory console */
+.console{margin-top:40px;display:grid;grid-template-columns:minmax(0,1fr) 350px}
+.console .viewer{min-width:0;padding-bottom:6px}
+.console .viewer .cube-stage{--s:min(440px,60vw)}
+.console .inspect{border-left:1px solid rgba(110,231,255,.14);padding:20px;min-width:0}
+.console-tools{display:flex;flex-wrap:wrap;gap:10px 16px;justify-content:space-between;align-items:center;padding:0 16px 16px}
+.occupancy{list-style:none;margin-top:18px;display:grid;gap:12px}
+.occupancy button{display:block;width:100%;text-align:left}
+.occupancy .row{display:flex;justify-content:space-between;font:11.5px var(--mono);color:var(--fg-muted)}
+.occupancy button:hover .row{color:#EAFBFF}
+.occupancy .meter{display:block;height:5px;margin-top:5px;border-radius:3px;background:rgba(110,231,255,.1);overflow:hidden}
+.occupancy .meter i{display:block;height:100%;background:linear-gradient(90deg,#2B8CAA,#8BE9FF)}
+
+.tech .pillars article{transition:background .25s,box-shadow .25s}
+.tech .pillars article:hover{background:#0A1016;box-shadow:inset 0 0 0 1px rgba(110,231,255,.35),inset 0 -40px 60px -40px rgba(110,231,255,.35)}
+.tech .sec{border-color:rgba(110,231,255,.12)}
+.tech .steps li:hover .n{border-color:#6EE7FF;color:#6EE7FF;box-shadow:0 0 16px rgba(110,231,255,.35)}
+.reveal.instant{transition:none}
+
+@media (max-width:1023px){.console{grid-template-columns:1fr}.console .inspect{border-left:0;border-top:1px solid rgba(110,231,255,.14)}}
+@media (max-width:767px){.console .viewer .cube-stage{--s:min(300px,64vw)}.hud-stats dd{font-size:14px}.tech .hero .g{padding-bottom:48px}}

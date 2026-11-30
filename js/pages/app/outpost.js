@@ -3,12 +3,17 @@ import { eq, esc } from "../../lib/format.js";
 import { S } from "../../state.js";
 import { ACCENTS, accentOf } from "../../data/accents.js";
 
+export function outpostCard(o) {
+  const [accent, color] = accentOf(o.style);
+  return `<div class="outpost" style="border-left-color:${color}">${o.name ? `<p class="n">${esc(o.name)}</p>` : ""}${o.message ? `<p class="m">${esc(o.message)}</p>` : ""}<p class="a"><i style="background:${color}"></i>${accent} accent</p></div>`;
+}
+
 export function outpostSection(t) {
   if (S.snap.source !== "live" || !t.owned) return "";
   const mine = eq(t.owner, S.account), o = t.outpost;
   if (!mine && !o) return "";
   let out = `<section><h3 class="label" style="margin-bottom:10px">Outpost</h3>`;
-  if (o) { const [accent, color] = accentOf(o.style); out += `<div class="outpost" style="border-left-color:${color}">${o.name ? `<p class="n">${esc(o.name)}</p>` : ""}${o.message ? `<p class="m">${esc(o.message)}</p>` : ""}<p class="a"><i style="background:${color}"></i>${accent} accent</p></div>`; }
+  if (o) out += outpostCard(o);
   if (mine) {
     const d = S.drafts[t.id] || o || { style: 0, name: "", message: "" };
     const busy = S.wd.kind !== "idle", saving = busy && S.wd.action === "outpost";

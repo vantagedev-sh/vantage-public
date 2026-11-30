@@ -5,6 +5,7 @@ import { S } from "../../state.js";
 import { SLIPPAGE_BPS, cancelFlow } from "../../wallet/transactions.js";
 import { addr, empty, labelFor, legend, paidText, srcTag, txLink } from "../../ui/components.js";
 import { grid } from "../../ui/grid.js";
+import { cube, cubeControls, cubeLegend } from "../../ui/cube.js";
 import { snapOrLoading } from "./shared.js";
 import { blockedReason, saleBanner } from "./sale.js";
 import { outpostSection } from "./outpost.js";
@@ -21,6 +22,8 @@ export function mapPage(q) {
   const mobile = matchMedia("(max-width: 767px)").matches, desktop = matchMedia("(min-width: 1024px)").matches;
   const mobileSec = active || (t ? sn.sectors[t.sectorId] : sn.sectors[0]);
   const ids = mobile ? [mobileSec.id] : active ? [active.id] : null;
+  const is3d = S.mapView === "cube", shown = is3d ? active : mobile ? mobileSec : active;
+  const view = (v, l) => `<button class="${S.mapView === v ? "on" : ""}" data-act="mapview" data-value="${v}" aria-pressed="${S.mapView === v}">${l}</button>`;
   const owned = sn.territories.filter(x => x.owned).length, total = sn.territories.length, av = sn.territories.filter(x => !x.owned);
   const floor = av.length ? av.reduce((m, x) => x.price < m ? x.price : m, av[0].price) : null;
   const chip = (on, href, inner, cls = "") => `<button class="${on ? "on" : ""} ${cls}" data-href="${href}" role="tab" aria-selected="${on}">${inner}</button>`;
@@ -28,15 +31,20 @@ export function mapPage(q) {
   const withSector = s => "/app/map?sector=" + s + (sel !== null ? "&t=" + sel : "");
   return `<div class="mapwrap"><section class="mapmain" aria-label="Territory map">
     ${saleBanner(sn)}
-    <div class="toolbar"><div style="display:flex;gap:10px;align-items:center">${srcTag(sn.source)}${sn.paused ? '<span class="warn" style="font-size:12px">Acquisitions paused</span>' : ""}</div>
+    <div class="toolbar"><div style="display:flex;gap:10px;align-items:center">${srcTag(sn.source)}<div class="seg" role="group" aria-label="Map view">${view("cube", "3D cube")}${view("flat", "Flat")}</div>${sn.paused ? '<span class="warn" style="font-size:12px">Acquisitions paused</span>' : ""}</div>
     <div class="ministats"><div><span>Owned</span>${owned}/${total}</div><div><span>Claimed</span>${pct(owned, total)}</div><div><span>Floor</span>${floor !== null ? fmtEth(floor) + " ETH" : "—"}</div></div></div>
-    <div class="scroll-x" style="margin-top:16px"><div class="seg" role="tablist" aria-label="Sector filter">${mobile ? "" : chip(!active, base, "All sectors")}${sn.sectors.map(s => chip(mobile ? mobileSec.id === s.id : active?.id === s.id, withSector(s.slug), `<span class="mono subtle" style="font-size:10.5px">${s.code}</span> ${esc(s.name)}`)).join("")}</div></div>
-    <div class="canvas" id="canvas"><div class="grid-bg"></div><div style="position:relative" data-map>${grid(sn, { sectorIds: ids, selected: sel })}</div></div>
-    <div style="margin-top:16px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center">${legend(!!S.account && LIVE)}<p class="faint only-d" style="font-size:11.5px;display:flex;gap:6px;align-items:center"><span class="kbd">←↑→↓</span> move <span class="kbd">Enter</span> inspect <span class="kbd">Esc</span> close</p></div>
+    <div class="scroll-x" style="margin-top:16px"><div class="seg" role="tablist" aria-label="Sector filter">${mobile && !is3d ? "" : chip(!active, base, "All sectors")}${sn.sectors.map(s => chip(shown?.id === s.id, withSector(s.slug), `<span class="mono subtle" style="font-size:10.5px">${s.code}</span> ${esc(s.name)}`)).join("")}</div></div>
+    <div class="canvas" id="canvas" data-tiphost><div class="grid-bg"></div><div style="position:relative" data-map>${is3d ? cube(sn, { id: "map", selected: sel, face: active ? active.id : null }) + cubeControls(sn, "map") : grid(sn, { sectorIds: ids, selected: sel })}</div></div>
+    <div style="margin-top:16px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center">${is3d ? cubeLegend(!!S.account && LIVE) : legend(!!S.account && LIVE)}<p class="faint only-d" style="font-size:11.5px;display:flex;gap:6px;align-items:center"><span class="kbd">←↑→↓</span> move <span class="kbd">Enter</span> inspect <span class="kbd">Esc</span> close</p></div>
   </section>
   ${desktop ? `<aside class="detail" aria-label="Territory details"><div class="stick">${t ? detailPanel(t) : empty("Select a territory", "Inspect ownership, price and on-chain history. Available territories can be acquired with your connected wallet.")}</div></aside>`
     : t ? `<div class="overlay" data-act="clearsel"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="Territory details"><div class="grab"><i></i></div>${detailPanel(t)}</div>` : ""}
   </div>`;
+}
+/** The buy controls and progress for one territory, shared with the landing page. */
+export function purchasePanel(t) {
+  const sn = S.snap, s = sn.sectors[t.sectorId];
+  return acquireFlow(t, label(s?.code || "SEC", t.index), blockedReason(sn, t), eq(t.owner, S.account));
 }
 function detailPanel(t) {
   const sn = S.snap, s = sn.sectors[t.sectorId], lbl = label(s?.code || "SEC", t.index), mine = eq(t.owner, S.account), preview = sn.source === "preview";

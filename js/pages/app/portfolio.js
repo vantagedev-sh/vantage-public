@@ -28,8 +28,8 @@ function balances(sn, a) {
 /* What this wallet would get from the pot as it stands. */
 function nextDrop(sn, a) {
   const st = sn.state; if (!a) return "";
-  const mine = st.totalWeight > 0n ? st.rewardPot * a.weight / st.totalWeight : 0n;
-  return `<p class="muted" style="margin-top:12px;font-size:12.5px">Next reward drop in ${countdown(st.nextDrop - st.now)} (${when(st.nextDrop)}, 02:00 UTC). ${a.weight === 0n ? "Hold a territory at that moment to share it." : st.rewardPot === 0n ? "Nothing is in the pot yet." : `Your estimated share of the current pot: <b>${fmtToken(mine, sn.symbol)}</b>. It changes if the pot or ownership changes.`}</p>`;
+  const mine = st.dropWeightTime > 0n ? st.rewardPot * a.dropWeightTime / st.dropWeightTime : 0n;
+  return `<p class="muted" style="margin-top:12px;font-size:12.5px">Next reward drop in ${countdown(st.nextDrop - st.now)} (${when(st.nextDrop)}, 02:00 UTC). ${a.dropWeightTime === 0n ? "Hold a territory to start building your share." : st.rewardPot === 0n ? "Nothing is in the pot yet. The hours you hold still count if a deposit arrives before the drop." : `Your estimated share of the current pot: <b>${fmtToken(mine, sn.symbol)}</b>, counting the time you've held since the last drop${a.weight > 0n ? " and assuming you keep your land until the next one" : ". You hold nothing now, but your earlier hours still count"}. It changes if the pot or ownership changes.`}</p>`;
 }
 export function portfolioPage() {
   const head = `<div class="intro"><div><h2>Portfolio</h2><p>Holdings for the connected wallet, read from contract state and on-chain events.</p></div><div style="display:flex;gap:8px;align-items:center">${LIVE && S.account ? `<a class="btn btn-secondary btn-sm" href="#/app/profile/${S.account}">My profile &amp; badges</a>` : ""}${srcTag(LIVE ? "live" : "unconfigured")}</div></div>`;

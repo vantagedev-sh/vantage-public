@@ -416,15 +416,167 @@ contract VantageTerritoriesTest {
         eq(game.earned(BOB), 0);
     }
 
-    function testHolderJustBeforeTwoAmShares() public {
-        activate();
+    // ───────── split by time held ─────────
+    /// A full first period: presale ends exactly at a 02:00 drop, so it lasts 24 hours.
+    function fullPeriodGame() internal returns (uint256 end) {
+        vm.warp(game.nextDrop()); // closes the first (short) period with an empty pot
+        game.processDrop();
+        return game.nextDrop();
+    }
+
+    function testLastHourBuyerGetsOneHourOfTwentyFour() public {
         buyEth(ALICE, 0);
+        uint256 end = fullPeriodGame();
+        game.depositReward(240e18);
+        vm.warp(end - 1 hours);
+        buyEth(BOB, 0);
+        vm.warp(end);
+        near(game.earned(ALICE), 230e18, 1e6);
+        near(game.earned(BOB), 10e18, 1e6);
+    }
+
+    function testLastSecondBuyerGetsAlmostNothing() public {
+        buyEth(ALICE, 0);
+        uint256 end = fullPeriodGame();
+        game.depositReward(86_400e18);
+        vm.warp(end - 1);
+        buyEth(BOB, 0);
+        vm.warp(end);
+        near(game.earned(ALICE), 86_399e18, 1e6);
+        near(game.earned(BOB), 1e18, 1e6);
+    }
+
+    function testPresaleHoldingTimeDoesNotCount() public {
+        buyEth(ALICE, 0); // five days before the presale ends
+        vm.warp(game.activationTime() - 1);
+        buyEth(BOB, 7);
         game.depositReward(1000e18);
-        vm.warp(game.nextDrop() - 1);
-        buyEth(BOB, 7); // standard: same weight
         vm.warp(game.nextDrop());
         near(game.earned(ALICE), 500e18, 1e6);
         near(game.earned(BOB), 500e18, 1e6);
+    }
+
+    /// The rate is per day: holding for ten days earns ten daily shares, not a bigger one.
+    function testLongHolderGetsNoExtraRate() public {
+        buyEth(ALICE, 0);
+        uint256 end = fullPeriodGame();
+        vm.warp(end + 9 days);
+        buyEth(BOB, 7); // exactly at a period start
+        game.depositReward(1000e18);
+        vm.warp(game.nextDrop());
+        near(game.earned(ALICE), 500e18, 1e6);
+        near(game.earned(BOB), 500e18, 1e6);
+    }
+
+    function testHoldingTimeResetsEachPeriodEvenWithEmptyPot() public {
+        buyEth(ALICE, 0);
+        uint256 end = fullPeriodGame();
+        vm.warp(end - 12 hours);
+        buyEth(BOB, 0); // Alice 12h, Bob 12h, nothing in the pot
+        vm.warp(end + 6 hours);
+        buyEth(ALICE, 0); // new period: Bob 6h, Alice 18h
+        game.depositReward(240e18);
+        vm.warp(end + 1 days);
+        near(game.earned(ALICE), 180e18, 1e6);
+        near(game.earned(BOB), 60e18, 1e6);
+    }
+
+    function testDepositTimingDoesNotChangeTheSplit() public {
+        buyEth(ALICE, 0);
+        uint256 end = fullPeriodGame();
+        vm.warp(end - 6 hours);
+        buyEth(BOB, 0);
+        vm.warp(end - 1);
+        game.depositReward(240e18);
+        vm.warp(end);
+        near(game.earned(ALICE), 180e18, 1e6);
+        near(game.earned(BOB), 60e18, 1e6);
+    }
+
+    function testUntouchedHolderIsPaidAcrossManyDrops() public {
+        buyEth(ALICE, 0);
+        buyEth(CAROL, 7);
+        activate();
+        // Alice is never counted again; Bob trades and deposits happen over five periods.
+        for (uint256 i; i < 5; i++) {
+            game.depositReward(100e18);
+            vm.warp(game.nextDrop() + 1 hours);
+            buyEth(i % 2 == 0 ? BOB : CAROL, 7); // ETH, so no token fees join the pot
+        }
+        game.processDrop();
+        near(game.earned(ALICE), 250e18, 1e6); // exactly half of each day's 100
+        uint256 before = game.earned(ALICE);
+        vm.prank(ALICE);
+        game.claimRewards();
+        near(token.balanceOf(ALICE), 50_000_000e18 + before, 1e6);
+        eq(game.earned(ALICE), 0);
+    }
+
+    function testViewsMatchWhatIsPaid() public {
+        buyEth(ALICE, 27);
+        uint256 end = fullPeriodGame();
+        game.depositReward(1000e18);
+        vm.warp(end - 8 hours);
+        buyEth(BOB, 0);
+        VT.State memory st = game.getState();
+        eq(st.periodStart, end - 1 days);
+        eq(st.dropWeightTime, 300 * 24 hours + 100 * 8 hours);
+        eq(game.dropWeightTimeOf(ALICE), 300 * 24 hours);
+        eq(game.dropWeightTimeOf(BOB), 100 * 8 hours);
+        eq(game.getAccount(BOB).dropWeightTime, 100 * 8 hours);
+        address[] memory who = new address[](2);
+        who[0] = ALICE;
+        who[1] = BOB;
+        uint256[] memory list = game.dropWeightTimes(who);
+        eq(list[0] + list[1], st.dropWeightTime);
+        uint256 wantAlice = 1000e18 * list[0] / st.dropWeightTime;
+        uint256 wantBob = 1000e18 * list[1] / st.dropWeightTime;
+        vm.warp(end + 3 hours); // due, not yet recorded
+        near(game.earned(ALICE), wantAlice, 1e6);
+        near(game.earned(BOB), wantBob, 1e6);
+        VT.State memory due = game.getState();
+        eq(due.rewardPot, 0);
+        eq(due.periodStart, end);
+        eq(due.dropWeightTime, 400 * 24 hours);
+        eq(game.dropWeightTimeOf(BOB), 100 * 24 hours);
+        uint256 a = game.earned(ALICE);
+        game.processDrop(); // recording it changes nothing
+        eq(game.earned(ALICE), a);
+        eq(game.getState().dropWeightTime, due.dropWeightTime);
+        eq(game.dropWeightTimeOf(BOB), 100 * 24 hours);
+    }
+
+    function testFuzzTimeSplitNeverOverpays(uint256 seed) public {
+        address[3] memory users = [ALICE, BOB, CAROL];
+        address[8] memory owners;
+        activate();
+        uint256 deposited;
+        for (uint256 k; k < 40; k++) {
+            uint256 r = uint256(keccak256(abi.encode(seed, k)));
+            vm.warp(vm.getBlockTimestamp() + (r >> 64) % 20 hours);
+            uint256 id = r % 8;
+            address who = users[(r >> 32) % 3];
+            if (owners[id] != who && k < 25) {
+                buyToken(who, id);
+                owners[id] = who;
+            }
+            if ((r >> 128) % 3 == 0) {
+                game.depositReward(100e18);
+                deposited += 100e18;
+            }
+            if ((r >> 160) % 4 == 0 && game.earned(who) != 0) {
+                vm.prank(who);
+                game.claimRewards();
+            }
+            // Open-period holding time always adds up to the total.
+            uint256 sum;
+            for (uint256 u; u < 3; u++) sum += game.dropWeightTimeOf(users[u]);
+            eq(sum, game.getState().dropWeightTime);
+        }
+        vm.warp(vm.getBlockTimestamp() + 3 days);
+        uint256 owed;
+        for (uint256 u; u < 3; u++) owed += game.earned(users[u]) + game.tokenCredit(users[u]);
+        require(token.balanceOf(address(game)) >= owed + game.tokenCredit(TREASURY), "insolvent");
     }
 
     function testSellerKeepsDroppedRewards() public {

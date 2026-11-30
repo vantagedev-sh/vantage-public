@@ -5,7 +5,7 @@ import {IERC20, IPriceSource, IHolderSink} from "./Interfaces.sol";
 
 /// @title VantageTerritories
 /// @notice 256 hex territories (4 sectors of 8x8) bought with ETH or VANTAGE at USD prices.
-///         Takeover fees and owner deposits are shared with holders by weight.
+///         Takeover fees and owner deposits are shared with holders by weight and time held.
 /// @dev    UNAUDITED. Built for testnet. USD values use 6 decimals; token price uses 18.
 contract VantageTerritories {
     // ───────────────────────── Constants ─────────────────────────
@@ -57,6 +57,8 @@ contract VantageTerritories {
         uint256 nextDrop; // when the pot is due
         uint256 pendingHolderEth;
         uint256 paused;
+        uint256 periodStart; // holding time counts from here to nextDrop
+        uint256 dropWeightTime; // everyone's weight x seconds at nextDrop, if nothing changes
     }
 
     struct Account {
@@ -65,6 +67,14 @@ contract VantageTerritories {
         uint256 ethCredit;
         uint256 tokenCredit;
         uint256 presaleClaims;
+        uint256 dropWeightTime; // this wallet's weight x seconds at nextDrop, if nothing changes
+    }
+
+    /// @dev The record of one closed reward period.
+    struct Drop {
+        uint256 end;
+        uint256 rate; // tokens per weight-second, scaled by PRECISION; 0 if nothing was paid
+        uint256 cumulative; // running total of what one weight earned by holding whole periods
     }
 
     // ───────────────────────── Storage ─────────────────────────
@@ -96,8 +106,16 @@ contract VantageTerritories {
     mapping(address => uint256) public weightOf;
     uint256 public rewardPot;
     uint256 public nextDrop;
-    uint256 public rewardPerWeight;
-    mapping(address => uint256) private _paidPerWeight;
+    // Rewards are split by weight x time held within each period.
+    uint256 private _period; // id of the open period
+    uint256 private _periodStart;
+    uint256 private _totalWeightTime; // open period, counted up to _countedTo
+    uint256 private _countedTo;
+    uint256 private _cumulative;
+    mapping(uint256 => Drop) private _drops;
+    mapping(address => uint256) private _periodOf; // period the wallet was last counted in
+    mapping(address => uint256) private _weightTime;
+    mapping(address => uint256) private _countedAt;
     mapping(address => uint256) private _accrued;
 
     uint256 private _lock = 1;
@@ -115,7 +133,7 @@ contract VantageTerritories {
     );
     event OutpostSaved(uint256 indexed territoryId, address indexed owner);
     event RewardAdded(address indexed from, uint256 amount, uint256 dropTime);
-    event RewardDropped(uint256 indexed dropTime, uint256 amount, uint256 totalWeight);
+    event RewardDropped(uint256 indexed dropTime, uint256 amount, uint256 totalWeightTime);
     event RewardClaimed(address indexed account, uint256 amount);
     event Withdrawal(address indexed account, bool isToken, uint256 amount);
     event HolderEthForwarded(address indexed rewarder, uint256 amount);
@@ -174,8 +192,10 @@ contract VantageTerritories {
         activationTime = (startTime_ == 0 ? block.timestamp : startTime_) + presaleDuration_;
         maxPriceAge = maxPriceAge_;
         owner = msg.sender;
-        // The first drop is the first 02:00 UTC after the presale.
+        // The first drop is the first 02:00 UTC after the presale. Presale time doesn't count.
         nextDrop = dropAfter(activationTime);
+        _periodStart = activationTime;
+        _countedTo = activationTime;
     }
 
     // ───────────────────────── Pricing ─────────────────────────
@@ -377,18 +397,39 @@ contract VantageTerritories {
         return (t + DROP_PERIOD - DROP_OFFSET) / DROP_PERIOD * DROP_PERIOD + DROP_OFFSET;
     }
 
-    /// @dev Pays out a due drop. It runs before every change of weight, so even if nobody touches the
-    ///      contract until later, the split still uses exactly who held what at 02:00.
+    /// @dev Closes a due period, then counts holding time up to now. It runs before every change of
+    ///      weight, so even if nobody touches the contract for days, the split is still exact.
     function _updateRewards() private {
-        if (block.timestamp < nextDrop) return;
-        uint256 pot = rewardPot;
-        if (pot != 0 && totalWeight != 0) {
-            rewardPerWeight += pot * PRECISION / totalWeight;
-            rewardPot = 0;
-            emit RewardDropped(nextDrop, pot, totalWeight);
+        if (block.timestamp >= nextDrop) _closePeriod();
+        if (block.timestamp > _countedTo) {
+            _totalWeightTime += totalWeight * (block.timestamp - _countedTo);
+            _countedTo = block.timestamp;
         }
-        // With no holders the pot simply waits for the following day.
+    }
+
+    function _closePeriod() private {
+        uint256 weightTime = _closingWeightTime();
+        uint256 pot = rewardPot;
+        uint256 rate;
+        if (pot != 0 && weightTime != 0) {
+            rate = pot * PRECISION / weightTime;
+            rewardPot = 0;
+            emit RewardDropped(nextDrop, pot, weightTime);
+        }
+        // If nobody held land in the period, the pot simply waits for the next one.
+        _cumulative += rate * (nextDrop - _periodStart);
+        _drops[_period] = Drop(nextDrop, rate, _cumulative);
+        _period += 1;
+        // Any later days that passed unnoticed had nothing in the pot, so they are skipped.
         nextDrop = dropAfter(block.timestamp);
+        _periodStart = nextDrop - DROP_PERIOD;
+        _totalWeightTime = 0;
+        _countedTo = _periodStart;
+    }
+
+    /// @dev Weight x seconds of the open period at its drop, if weights stay as they are.
+    function _closingWeightTime() private view returns (uint256) {
+        return _totalWeightTime + totalWeight * (nextDrop - _countedTo);
     }
 
     /// @notice Optional. Records a due drop on-chain; balances are already correct without it.
@@ -396,9 +437,27 @@ contract VantageTerritories {
         _updateRewards();
     }
 
+    /// @dev What a wallet is owed from periods that closed since it was last counted, plus its
+    ///      weight-time in the open period and the moment that figure runs up to. Its weight
+    ///      cannot have changed since then, because every change counts it first.
+    function _carried(address a) private view returns (uint256 gain, uint256 weightTime, uint256 from) {
+        from = _countedAt[a] > activationTime ? _countedAt[a] : activationTime;
+        uint256 id = _periodOf[a];
+        if (id == _period) return (0, _weightTime[a], from);
+        Drop storage d = _drops[id];
+        uint256 w = weightOf[a];
+        gain = ((_weightTime[a] + w * (d.end - from)) * d.rate + w * (_cumulative - d.cumulative)) / PRECISION;
+        return (gain, 0, _periodStart);
+    }
+
+    /// @dev Call only after _updateRewards.
     function _settle(address a) private {
-        _accrued[a] += weightOf[a] * (rewardPerWeight - _paidPerWeight[a]) / PRECISION;
-        _paidPerWeight[a] = rewardPerWeight;
+        (uint256 gain, uint256 weightTime, uint256 from) = _carried(a);
+        _accrued[a] += gain;
+        if (block.timestamp > from) weightTime += weightOf[a] * (block.timestamp - from);
+        _weightTime[a] = weightTime;
+        _countedAt[a] = block.timestamp;
+        _periodOf[a] = _period;
     }
 
     /// @dev A due drop is paid first, so new money always waits for the following one.
@@ -415,10 +474,28 @@ contract VantageTerritories {
         _addReward(amount);
     }
 
+    /// @notice Rewards ready to claim, including a drop that is due but not yet recorded.
     function earned(address a) public view returns (uint256) {
-        uint256 per = rewardPerWeight;
-        if (block.timestamp >= nextDrop && rewardPot != 0 && totalWeight != 0) per += rewardPot * PRECISION / totalWeight;
-        return _accrued[a] + weightOf[a] * (per - _paidPerWeight[a]) / PRECISION;
+        (uint256 gain, uint256 weightTime, uint256 from) = _carried(a);
+        uint256 total = _accrued[a] + gain;
+        if (block.timestamp >= nextDrop && rewardPot != 0) {
+            uint256 all = _closingWeightTime();
+            if (all != 0) total += (weightTime + weightOf[a] * (nextDrop - from)) * (rewardPot * PRECISION / all) / PRECISION;
+        }
+        return total;
+    }
+
+    /// @notice A wallet's weight x seconds at the coming drop, if its territories don't change.
+    ///         Its share of the pot is this divided by getState().dropWeightTime.
+    function dropWeightTimeOf(address a) public view returns (uint256) {
+        if (block.timestamp >= nextDrop) return weightOf[a] * DROP_PERIOD;
+        (, uint256 weightTime, uint256 from) = _carried(a);
+        return weightTime + weightOf[a] * (nextDrop - from);
+    }
+
+    function dropWeightTimes(address[] calldata who) external view returns (uint256[] memory list) {
+        list = new uint256[](who.length);
+        for (uint256 i; i < who.length; i++) list[i] = dropWeightTimeOf(who[i]);
     }
 
     function claimRewards() external nonReentrant {
@@ -505,15 +582,32 @@ contract VantageTerritories {
     }
 
     // ───────────────────────── Reads ─────────────────────────
-    function getState() external view returns (State memory) {
-        return State(
-            startTime, activationTime, level, candidateLevel, candidateSince, claimPriceUsd(),
-            totalWeight, rewardPot, nextDrop, pendingHolderEth, paused ? 1 : 0
-        );
+    /// @dev A drop that is due counts as done, even if no transaction has recorded it yet.
+    function getState() external view returns (State memory s) {
+        s.startTime = startTime;
+        s.activationTime = activationTime;
+        s.level = level;
+        s.candidateLevel = candidateLevel;
+        s.candidateSince = candidateSince;
+        s.claimPriceUsd = claimPriceUsd();
+        s.totalWeight = totalWeight;
+        s.pendingHolderEth = pendingHolderEth;
+        s.paused = paused ? 1 : 0;
+        if (block.timestamp < nextDrop) {
+            s.rewardPot = rewardPot;
+            s.nextDrop = nextDrop;
+            s.periodStart = _periodStart;
+            s.dropWeightTime = _closingWeightTime();
+        } else {
+            s.rewardPot = _closingWeightTime() == 0 ? rewardPot : 0;
+            s.nextDrop = dropAfter(block.timestamp);
+            s.periodStart = s.nextDrop - DROP_PERIOD;
+            s.dropWeightTime = totalWeight * DROP_PERIOD;
+        }
     }
 
     function getAccount(address a) external view returns (Account memory) {
-        return Account(weightOf[a], earned(a), ethCredit[a], tokenCredit[a], presaleClaims[a]);
+        return Account(weightOf[a], earned(a), ethCredit[a], tokenCredit[a], presaleClaims[a], dropWeightTimeOf(a));
     }
 
     function getTerritories(uint256 start, uint256 size) external view returns (Territory[] memory list) {

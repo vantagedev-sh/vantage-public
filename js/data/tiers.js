@@ -1,4 +1,4 @@
-/* Territory tiers and the daily drop. Both mirror the contract (baseWeightOf and dropAfter). */
+/* Territory tiers. They mirror the contract's baseWeightOf. */
 export const TIERS = {
   core: { key: "core", name: "Core", weight: 300, count: 4, note: "the 4 centre tiles of each sector" },
   prime: { key: "prime", name: "Prime", weight: 200, count: 12, note: "the 12 tiles around the Core" },
@@ -12,5 +12,3 @@ export function tierOf(id) {
   if (r >= 2 && r <= 5 && c >= 2 && c <= 5) return TIERS.prime;
   return TIERS.standard;
 }
-/** The first 02:00 UTC strictly after `t` (seconds). */
-export const dropAfter = t => Math.floor((t + 86400 - 7200) / 86400) * 86400 + 7200;

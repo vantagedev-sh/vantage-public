@@ -3,7 +3,6 @@ import { CONTRACT, DEPLOY_BLOCK, ROUTER } from "../config.js";
 import { SEL, TOPIC_ACQUIRED } from "./abi.js";
 import { SECTOR_META, SECTOR_SIZE } from "../data/sectors.js";
 import { usdToWei } from "../lib/format.js";
-import { dropAfter } from "../data/tiers.js";
 import { W, call, callAt, pad, padAddr, rpc, text, wAddr, words } from "./rpc.js";
 
 const TOTAL = SECTOR_META.length * SECTOR_SIZE;
@@ -36,14 +35,10 @@ export async function readMarket() {
   const now = Number(BigInt(block.timestamp));
   const state = {
     startTime: Number(s[0]), activationTime: Number(s[1]), level: Number(s[2]), candidateLevel: Number(s[3]), candidateSince: Number(s[4]),
-    claimPriceUsd: s[5], totalWeight: s[6], rewardPot: s[7], nextDrop: Number(s[8]), pendingHolderEth: s[9], now
+    claimPriceUsd: s[5], totalWeight: s[6], rewardPot: s[7], nextDrop: Number(s[8]), pendingHolderEth: s[9],
+    periodStart: Number(s[11]), dropWeightTime: s[12], now
   };
   const w = words(list), ow = words(outs), n = Number(W(w[1]));
-  // A drop that is due has already been earned, even if no transaction has recorded it yet.
-  if (now >= state.nextDrop) {
-    if (state.totalWeight > 0n) state.rewardPot = 0n;
-    state.nextDrop = dropAfter(now);
-  }
   const territories = [];
   for (let id = 0; id < n; id++) {
     const b = 2 + id * 4, owner = wAddr(w[b]), owned = !isZero(owner), priceUsd = W(w[b + 1]), o = 2 + id * 5;
@@ -54,12 +49,27 @@ export async function readMarket() {
     });
   }
   const sectors = SECTOR_META.map((m, id) => ({ id, ...m, first: id * SECTOR_SIZE, count: SECTOR_SIZE }));
-  return {
+  const snap = {
     router, source: "live", sectors, territories, feeBps: f.feeBps, stepBps: f.stepBps, paused: s[10] === 1n, state, token: f.token, symbol: f.symbol,
     owner: wAddr(words(own)[0]), priceOwner: f.priceOwner, maxPriceAge: f.maxPriceAge, priceUpdatedAt: Number(updatedAt),
     marketCapUsd: W(words(supply)[0]) * tokenUsd / 10n ** 30n,
     ethUsd, tokenUsd, priceStale: tokenUsd === 0n || Number(updatedAt) > now || now - Number(updatedAt) > f.maxPriceAge
   };
+  await readDropTimes(snap).catch(() => {});
+  return snap;
+}
+
+/* Each wallet's holding time (weight x seconds) at the coming drop, if nothing changes. A wallet that
+   lost its land earlier in the period still has some, so past buyers are asked about as well. */
+export async function readDropTimes(snap) {
+  const wallets = [...new Set([...snap.territories.filter(t => t.owned).map(t => t.owner), ...history.logs.map(e => e.buyer)].map(a => a.toLowerCase()))];
+  const times = new Map();
+  for (let i = 0; i < wallets.length; i += 200) {
+    const part = wallets.slice(i, i + 200);
+    const w = words(await call(SEL.dropWeightTimes, pad(32) + pad(part.length) + part.map(padAddr).join("")));
+    part.forEach((a, k) => { const v = W(w[2 + k]); if (v > 0n) times.set(a, v); });
+  }
+  snap.dropTimes = times;
 }
 
 /* Outpost struct: style, name, then an 80-byte message across three words. */
@@ -111,7 +121,7 @@ export async function readAccount(account, token) {
   const a = padAddr(account);
   const [acct, bal] = await Promise.all([call(SEL.getAccount, a), callAt(token, SEL.balanceOf, a)]);
   const v = words(acct).map(W);
-  return { weight: v[0], earned: v[1], ethCredit: v[2], tokenCredit: v[3], presaleClaims: Number(v[4]), tokenBalance: W(words(bal)[0]) };
+  return { weight: v[0], earned: v[1], ethCredit: v[2], tokenCredit: v[3], presaleClaims: Number(v[4]), dropWeightTime: v[5], tokenBalance: W(words(bal)[0]) };
 }
 
 /* History is fetched once, then only new blocks. Robinhood Chain makes a block about every

@@ -4,7 +4,7 @@
    Regenerate with: forge inspect VantageTerritories methodIdentifiers */
 export const SEL = {
   // VantageTerritories reads
-  getState: "1865c57d", getAccount: "fbcbc0f1", getTerritories: "7313dc7d", getOutposts: "08769674",
+  getState: "1865c57d", getAccount: "fbcbc0f1", getTerritories: "7313dc7d", getOutposts: "08769674", dropWeightTimes: "56188e52",
   quote: "ed1bd76c", token: "fc0c546a", priceSource: "20531bc9", maxPriceAge: "1584410a",
   presaleClaims: "81fbb011", FEE_BPS: "bf333f2c", PRICE_STEP_BPS: "e56afd01", owner: "8da5cb5b",
   // VantageTerritories writes

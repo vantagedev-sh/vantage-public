@@ -82,7 +82,7 @@ async function askDirectDeposit(text) {
   const account = S.account, q = await quoteDeposit(text);
   if (!q) return false;
   const ok = await confirmDialog({ title: "Deposit ETH as rewards?", confirmText: "Deposit " + fmtEth(q.value, 6) + " ETH",
-    body: `<p class="modal-addr">${fmtEth(q.value, 6)} ETH + network gas</p><p>Only this amount is spent. All of it buys about <b>${fmtEth(q.tokens, 2)} ${esc(S.snap.symbol)}</b> (at least ${fmtEth(q.min, 2)}) for territory owners at the next 02:00 UTC drop.</p><p>None of it comes back to you, and it can't be undone. Check that your wallet shows the same ETH amount.</p>` });
+    body: `<p class="modal-addr">${fmtEth(q.value, 6)} ETH + network gas</p><p>Only this amount is spent. All of it buys about <b>${fmtEth(q.tokens, 2)} ${esc(S.snap.symbol)}</b> (at least ${fmtEth(q.min, 2)}) for territory owners. It's paid at the next 02:00 UTC drop, split by weight and time held since the last one.</p><p>None of it comes back to you, and it can't be undone. Check that your wallet shows the same ETH amount.</p>` });
   return ok && S.account === account ? depositEthRewards(q) : false;
 }
 /* Selecting on the landing page opens the buying console without leaving the page. */

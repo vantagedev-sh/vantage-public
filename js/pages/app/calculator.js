@@ -13,7 +13,7 @@ const tokensFor = (sn, wei) => wei * sn.ethUsd * 10n ** 12n / sn.tokenUsd;
 const usdOf = (sn, tokens) => tokens * sn.tokenUsd / 10n ** 30n; // 6-decimal USD
 export const weiToUsd = (sn, wei) => wei * sn.ethUsd / WEI;
 
-/** Same split as the contract: pot × weight ÷ total weight. */
+/** A full day with unchanged ownership: pot × weight ÷ total weight. */
 export const shareOf = (pot, weight, total) => total > 0n ? pot * BigInt(weight) / total : 0n;
 
 export function calcResult(sn, text) {
@@ -26,11 +26,20 @@ export function calcResult(sn, text) {
   // Largest possible dilution: every tile held, with no neighbour bonus.
   const full = BigInt(Object.values(TIERS).reduce((n, t) => n + t.weight * t.count, 0) * 4);
   const rows = Object.values(TIERS).reverse().map(t => `<tr><td><span class="tier-tag ${t.key}">${t.name}</span> <span class="subtle">${t.weight / 100}×</span></td><td class="mono tab r">${amount(shareOf(tokens, t.weight, total))}</td><td class="mono tab r">${amount(shareOf(tokens + pot, t.weight, total))}</td><td class="mono tab r">${amount(shareOf(tokens, t.weight, full))}</td></tr>`).join("");
-  out += `<div class="scroll-x" style="margin-top:14px"><table style="min-width:640px"><thead><tr><th>One territory</th><th class="r">From this deposit</th><th class="r">Whole next drop</th><th class="r">If all 256 held*</th></tr></thead><tbody>${rows}</tbody></table></div>`;
-  out += note(`Each pair of touching territories with the same owner adds ${PAIR_WEIGHT} weight: about ${fmtToken(shareOf(tokens, PAIR_WEIGHT, total), sn.symbol)} more from this deposit. "Whole next drop" includes ${fmtToken(pot, sn.symbol)} already in the pot. *Deposit only, without neighbour bonuses.`);
-  const list = [...holders(sn.territories).values()].sort((a, b) => b.weight - a.weight).slice(0, 10);
-  out += `<h3 class="label" style="margin:18px 0 8px">By wallet, if ownership stays as it is now</h3><div class="scroll-x"><table style="min-width:520px"><thead><tr><th>Wallet</th><th class="r">Territories</th><th class="r">Weight</th><th class="r">From this deposit</th></tr></thead><tbody>${list.map(h => `<tr><td>${player(h.account)}</td><td class="mono tab r">${h.ids.length}</td><td class="mono tab r">${h.weight}</td><td class="mono tab r">${amount(shareOf(tokens, h.weight, total))}</td></tr>`).join("")}</tbody></table></div>`;
-  return out + note(`Estimate. The final split uses whoever holds land at ${when(sn.state.nextDrop)} (02:00 UTC), and the number of tokens bought depends on the price when you deposit. Dollar values use the contract's price source and can change.`);
+  out += `<div class="scroll-x" style="margin-top:14px"><table style="min-width:640px"><thead><tr><th>One territory, full day</th><th class="r">From this deposit</th><th class="r">With the current pot added</th><th class="r">If all 256 held*</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  out += note(`Each pair of touching territories with the same owner adds ${PAIR_WEIGHT} weight: about ${fmtToken(shareOf(tokens, PAIR_WEIGHT, total), sn.symbol)} more from this deposit. The pot already holds ${fmtToken(pot, sn.symbol)}. These rows assume today's owners hold for a whole day. *Deposit only, without neighbour bonuses.`);
+  return out + walletTable(sn, tokens, pot, amount) + note(`Estimate. The pot is split by each wallet's weight × time held up to ${when(sn.state.nextDrop)} (02:00 UTC), so takeovers before then change it. The number of tokens bought depends on the price when you deposit. Dollar values use the contract's price source and can change.`);
+}
+
+/* The coming drop wallet by wallet, counting the hours each has really held. */
+function walletTable(sn, tokens, pot, amount) {
+  const all = sn.state.dropWeightTime, held = holders(sn.territories);
+  if (!sn.dropTimes || !(all > 0n)) return note("The wallet breakdown isn't available right now. Refresh to try again.");
+  const list = [...sn.dropTimes].sort((a, b) => a[1] > b[1] ? -1 : a[1] < b[1] ? 1 : 0).slice(0, 10);
+  const part = (v, t) => v * t / all;
+  const rows = list.map(([who, t]) => `<tr><td>${player(who)}</td><td class="mono tab r">${held.get(who)?.ids.length ?? 0}</td><td class="mono tab r">${(Number(t * 10000n / all) / 100).toFixed(2)}%</td><td class="mono tab r">${amount(part(tokens, t))}</td><td class="mono tab r">${amount(part(tokens + pot, t))}</td></tr>`).join("");
+  return `<h3 class="label" style="margin:18px 0 8px">The next drop by wallet, if ownership stays as it is now</h3><div class="scroll-x"><table style="min-width:660px"><thead><tr><th>Wallet</th><th class="r">Held now</th><th class="r">Share</th><th class="r">From this deposit</th><th class="r">Whole next drop</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    + note("Shares count time already held since the last drop plus the time left. A wallet showing 0 territories lost its land during this period and is still paid for those hours.");
 }
 
 export function calculatorPanel(sn) {

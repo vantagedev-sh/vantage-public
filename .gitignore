@@ -1,0 +1,16 @@
+# Build output and local deployment records
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+
+# Secrets and local files
+.env
+.env.*
+.dev.vars
+*.pem
+*.key
+
+node_modules/
+dist/
+.wrangler/
+.vercel/

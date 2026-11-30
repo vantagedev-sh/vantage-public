@@ -1,0 +1,31 @@
+/* Responsive */
+@media (max-width:1023px){
+  .side-nav{display:none}
+  .side-nav.open{display:flex;position:fixed;inset:0 auto 0 0;z-index:50;width:272px;animation:slidein .25s var(--ease)}
+  @keyframes slidein{from{transform:translateX(-100%)}}
+  .detail{display:none}
+  .two{grid-template-columns:1fr}
+  .sector-cards{grid-template-columns:1fr 1fr}
+  .g5{grid-template-columns:repeat(3,1fr)}
+  .hero .g{grid-template-columns:1fr;gap:56px;padding-bottom:80px}
+  .docs{grid-template-columns:1fr}.docs aside{display:none}
+  .howg{grid-template-columns:1fr}
+}
+@media (min-width:1024px){.only-m{display:none!important}}
+@media (max-width:767px){
+  .wrap{padding:0 20px}
+  .nav ul{display:none}.mm{display:inline-flex}.nav .launch{display:none}
+  .hero{padding-top:112px}.hero h1{font-size:44px}.hero p.lead{font-size:16px}
+  .h2{font-size:30px}.final h2{font-size:36px}
+  .pillars{grid-template-columns:1fr}
+  .sectors:not(.mini){grid-template-columns:1fr}
+  .window .body{grid-template-columns:1fr}.window .side{display:none}
+  footer .cols{grid-template-columns:1fr 1fr}footer .cols>div:first-child{grid-column:span 2}
+  .topbar{padding:0 16px}.net .nm{display:none}
+  .page{padding:20px 16px}.mapmain{padding:16px}.canvas{padding:14px}
+  .g5,.g4{grid-template-columns:1fr 1fr}
+  .sector-cards{grid-template-columns:1fr}
+  .only-d{display:none!important}
+  .wallet .bal{display:none}
+}
+@media (min-width:768px){.only-sm{display:none!important}}

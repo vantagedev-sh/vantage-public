@@ -1,0 +1,146 @@
+/* Acquire, withdraw, outpost and faucet transaction flows. */
+import { CONTRACT } from "../config.js";
+import { SEL, TOPIC_ACQUIRED } from "../chain/abi.js";
+import { eq, utf8Hex } from "../lib/format.js";
+import { W, callAt, pad, padAddr, rpc, words } from "../chain/rpc.js";
+import { call } from "../chain/rpc.js";
+import { decodeAcquired, readAccount, readMarket } from "../chain/market.js";
+import { S } from "../state.js";
+import { refresh } from "../data/sync.js";
+import { connect, ensureChain } from "./wallet.js";
+import { txError } from "./errors.js";
+import { toast } from "../ui/toast.js";
+import { labelFor, txLink } from "../ui/components.js";
+import { render } from "../render.js";
+
+/* The amount sent (or approved) may exceed the quote by this much, so small
+   price-feed moves don't revert. The contract only keeps the exact price. */
+export const SLIPPAGE_BPS = 100n;
+
+let flowRun = 0;
+/** Invalidate any in-flight acquire flow so its late results are ignored. */
+export function cancelFlow() { flowRun++; }
+
+const hex = v => "0x" + v.toString(16);
+const send = tx => S.provider.request({ method: "eth_sendTransaction", params: [{ from: S.account, ...tx }] });
+async function estimate(tx) {
+  const full = { from: S.account, ...tx };
+  await rpc("eth_call", [full, "latest"]);
+  return BigInt(await rpc("eth_estimateGas", [full]));
+}
+
+export async function prepareAcquire(id) {
+  const run = ++flowRun, stale = () => run !== flowRun;
+  if (!S.account) return connect();
+  const currency = S.currency;
+  try {
+    S.flow = { kind: "prep", id, stage: "network" }; render();
+    await ensureChain(); if (stale()) return;
+    S.flow = { kind: "prep", id, stage: "price" }; render();
+    const snap = await readMarket();
+    const [q, acct, bal, gp] = await Promise.all([call(SEL.quote, pad(id)), readAccount(S.account, snap.token), rpc("eth_getBalance", [S.account, "latest"]), rpc("eth_gasPrice")]);
+    if (stale()) return;
+    S.snap = snap; S.acct = acct;
+    const t = snap.territories[id]; if (!t) throw new Error("Territory not found on contract.");
+    if (eq(t.owner, S.account)) { S.flow = { kind: "idle" }; render(); return; }
+    const [usd, weiCost, tokenCost] = words(q).map(W), inToken = currency === "token";
+    const cost = inToken ? tokenCost : weiCost, max = cost + (cost * SLIPPAGE_BPS) / 10000n;
+    const balance = BigInt(bal), gasPrice = BigInt(gp);
+    let needsApproval = false;
+    if (inToken) needsApproval = W(words(await callAt(snap.token, SEL.allowance, padAddr(S.account) + padAddr(CONTRACT)))[0]) < cost;
+    const tx = inToken
+      ? { to: CONTRACT, data: "0x" + SEL.acquireWithToken + pad(id) + pad(max) }
+      : { to: CONTRACT, data: "0x" + SEL.acquireWithEth + pad(id) + pad(max), value: hex(max) };
+    S.flow = { kind: "prep", id, stage: "simulate" }; render();
+    let gas = 500000n;
+    // A token purchase can only be simulated once the allowance exists.
+    if (!needsApproval && (!inToken || acct.tokenBalance >= cost)) {
+      try { gas = await estimate(tx); } catch (e) { if (txError(e).kind !== "funds") throw e; }
+    }
+    if (stale()) return;
+    const gasCost = (gas * gasPrice * 12n) / 10n;
+    const shortToken = inToken && acct.tokenBalance < cost;
+    const shortEth = balance < (inToken ? gasCost : max + gasCost);
+    S.flow = { kind: "review", id, currency, inToken, usd, cost, max, tx, gas, needsApproval, balance, tokenBalance: acct.tokenBalance, gasCost, prev: t.owner, fee: t.owner ? (cost * BigInt(snap.feeBps)) / 10000n : null, ok: !shortToken && !shortEth, shortToken };
+    render();
+  } catch (e) { if (!stale()) { S.flow = { kind: "failed", id, error: txError(e) }; render(); } }
+}
+
+export async function confirmAcquire() {
+  const f = S.flow; if (f.kind !== "review") return;
+  ++flowRun;
+  const lbl = labelFor(f.id), base = { id: f.id, inToken: f.inToken, needsApproval: f.needsApproval };
+  let hash = null, tid = null;
+  try {
+    await ensureChain();
+    if (f.needsApproval) {
+      S.flow = { kind: "sign", ...base, step: "approve" }; render();
+      hash = await send({ to: S.snap.token, data: "0x" + SEL.approve + padAddr(CONTRACT) + pad(f.max) });
+      S.flow = { kind: "pending", ...base, step: "approve", hash }; render();
+      tid = toast("pending", "Approving " + S.snap.symbol, txLink(hash), 0);
+      const a = await waitReceipt(hash);
+      if (a.status !== "0x1") throw new Error("The approval was mined but reverted. Nothing was transferred.");
+      hash = null;
+    }
+    S.flow = { kind: "sign", ...base, step: "acquire" }; render();
+    const gas = await estimate(f.tx).catch(e => { if (txError(e).kind === "funds") return f.gas; throw e; });
+    hash = await send({ ...f.tx, gas: hex((gas * 13n) / 10n) });
+    S.flow = { kind: "pending", ...base, step: "acquire", hash }; render();
+    tid = toast("pending", "Acquiring " + lbl, txLink(hash), 0, tid);
+    const r = await waitReceipt(hash);
+    if (r.status !== "0x1") { S.flow = { kind: "failed", id: f.id, hash, error: { title: "Transaction reverted", detail: "It was mined but reverted. No territory was transferred; only gas was spent." } }; toast("error", "Transaction reverted", txLink(hash), 6000, tid); render(); return; }
+    const log = r.logs?.find(l => eq(l.address, CONTRACT) && l.topics[0] === TOPIC_ACQUIRED);
+    S.flow = { kind: "success", id: f.id, inToken: f.inToken, paid: log ? decodeAcquired(log).paid : f.cost, excess: log && !f.inToken ? f.max - decodeAcquired(log).paid : 0n, hash, block: BigInt(r.blockNumber) };
+    toast("success", lbl + " acquired", txLink(hash), 6000, tid);
+    render(); await refresh();
+  } catch (e) {
+    const i = txError(e); S.flow = { kind: "failed", id: f.id, hash, error: i }; if (tid) toast("error", i.title, i.detail, 6000, tid); render();
+  }
+}
+
+async function waitReceipt(hash) {
+  const start = Date.now();
+  while (Date.now() - start < 180000) {
+    const r = await rpc("eth_getTransactionReceipt", [hash]).catch(() => null);
+    if (r && r.blockNumber) return r;
+    await new Promise(res => setTimeout(res, 2000));
+  }
+  throw new Error("Timed out waiting for confirmation. Check the explorer: the transaction may still confirm.");
+}
+
+/* One wallet transaction with a busy state in S.wd (one at a time). */
+async function simpleTx(kind, tx, done) {
+  if (S.wd.kind !== "idle") return false;
+  let ok = false;
+  try {
+    S.wd = { kind: "sign", action: kind }; render();
+    await ensureChain();
+    const gas = await estimate(tx);
+    const hash = await send({ ...tx, gas: hex((gas * 13n) / 10n) });
+    S.wd = { kind: "pending", action: kind, hash }; render();
+    const r = await waitReceipt(hash);
+    if (r.status !== "0x1") throw new Error("The transaction reverted.");
+    ok = true; toast("success", done, txLink(hash));
+  } catch (e) {
+    const i = txError(e);
+    // The faucet's only revert is its once-a-day cooldown.
+    toast("error", i.title, kind === "faucet" && i.kind === "reverted" ? "The test faucet works once every 24 hours per wallet." : i.detail);
+  }
+  S.wd = { kind: "idle" }; render();
+  if (ok) await refresh();
+  return ok;
+}
+
+/** kind: "withdrawEth" | "withdrawToken" | "claimRewards" */
+export function withdraw(kind) {
+  const done = { withdrawEth: "ETH withdrawn", withdrawToken: "Token proceeds withdrawn", claimRewards: "Rewards claimed" }[kind];
+  return done ? simpleTx(kind, { to: CONTRACT, data: "0x" + SEL[kind] }, done) : false;
+}
+export const faucet = () => simpleTx("faucet", { to: S.snap.token, data: "0x" + SEL.faucet }, "Test tokens received");
+
+export function saveOutpost(id, style, name, message) {
+  let data;
+  try { data = "0x" + SEL.saveOutpost + pad(id) + pad(style) + utf8Hex(name, 24, 32, "Name") + utf8Hex(message, 80, 96, "Message"); }
+  catch (e) { toast("error", "Outpost not saved", e.message); return false; }
+  return simpleTx("outpost", { to: CONTRACT, data }, "Outpost saved");
+}

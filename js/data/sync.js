@@ -1,0 +1,24 @@
+/* Refreshes on-chain data into state. */
+import { LIVE } from "../config.js";
+import { rpc } from "../chain/rpc.js";
+import { readAccount, readEvents, readMarket } from "../chain/market.js";
+import { S } from "../state.js";
+import { render } from "../render.js";
+
+export async function refresh() {
+  if (!LIVE) return;
+  try { S.snap = await readMarket(); S.snapErr = null; } catch (e) { S.snapErr = e; }
+  S.loading = false; render();
+  try { S.events = await readEvents(); S.evErr = null; } catch (e) { S.evErr = e; }
+  S.evLoading = false;
+  await refreshAccount();
+  render();
+}
+export async function refreshAccount() {
+  if (!S.account) return;
+  try { S.balance = BigInt(await rpc("eth_getBalance", [S.account, "latest"])); } catch {}
+  if (LIVE && S.snap) try {
+    const account = S.account, a = await readAccount(account, S.snap.token);
+    if (account === S.account) S.acct = a;
+  } catch {}
+}

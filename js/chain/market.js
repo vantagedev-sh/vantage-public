@@ -1,0 +1,89 @@
+/* Contract reads: market snapshot, token details and acquisition events. */
+import { CONTRACT, DEPLOY_BLOCK } from "../config.js";
+import { SEL, TOPIC_ACQUIRED } from "./abi.js";
+import { SECTOR_META, SECTOR_SIZE } from "../data/sectors.js";
+import { usdToWei } from "../lib/format.js";
+import { W, call, callAt, pad, padAddr, rpc, text, wAddr, words } from "./rpc.js";
+
+const TOTAL = SECTOR_META.length * SECTOR_SIZE;
+const isZero = a => /^0x0{40}$/.test(a);
+
+/* Values fixed at deployment are read once. */
+let fixed = null;
+async function readFixed() {
+  if (fixed) return fixed;
+  const [token, source, age, fee, step] = await Promise.all([SEL.token, SEL.priceSource, SEL.maxPriceAge, SEL.FEE_BPS, SEL.PRICE_STEP_BPS].map(s => call(s)));
+  const tokenAddr = wAddr(words(token)[0]);
+  let symbol = "VANTAGE";
+  try { const w = words(await callAt(tokenAddr, SEL.symbol)); symbol = text(w.slice(2).join(""), Number(W(w[1]))) || symbol; } catch {}
+  return fixed = { token: tokenAddr, source: wAddr(words(source)[0]), maxPriceAge: Number(W(words(age)[0])), feeBps: Number(W(words(fee)[0])), stepBps: Number(W(words(step)[0])), symbol };
+}
+
+export async function readMarket() {
+  const f = await readFixed();
+  const [st, list, outs, px, block] = await Promise.all([
+    call(SEL.getState), call(SEL.getTerritories, pad(0) + pad(TOTAL)), call(SEL.getOutposts, pad(0) + pad(TOTAL)),
+    callAt(f.source, SEL.prices), rpc("eth_getBlockByNumber", ["latest", false])
+  ]);
+  const s = words(st).map(W), p = words(px).map(W);
+  const [ethUsd, tokenUsd, updatedAt] = p;
+  if (ethUsd === 0n) throw new Error("The contract's price source reports no ETH price.");
+  const now = Number(BigInt(block.timestamp));
+  const state = {
+    startTime: Number(s[0]), activationTime: Number(s[1]), level: Number(s[2]), candidateLevel: Number(s[3]), candidateSince: Number(s[4]),
+    claimPriceUsd: s[5], totalWeight: s[6], rewardRate: s[7], periodFinish: Number(s[8]), ethForBuyback: s[9], now
+  };
+  const w = words(list), ow = words(outs), n = Number(W(w[1]));
+  const territories = [];
+  for (let id = 0; id < n; id++) {
+    const b = 2 + id * 4, owner = wAddr(w[b]), owned = !isZero(owner), priceUsd = W(w[b + 1]), o = 2 + id * 5;
+    territories.push({
+      id, sectorId: Math.floor(id / SECTOR_SIZE), index: id % SECTOR_SIZE, owned, owner: owned ? owner : null,
+      priceUsd, price: usdToWei(priceUsd, ethUsd), count: Number(W(w[b + 2])), last: Number(W(w[b + 3])),
+      outpost: decodeOutpost(ow.slice(o, o + 5))
+    });
+  }
+  const sectors = SECTOR_META.map((m, id) => ({ id, ...m, first: id * SECTOR_SIZE, count: SECTOR_SIZE }));
+  return {
+    source: "live", sectors, territories, feeBps: f.feeBps, stepBps: f.stepBps, paused: s[10] === 1n, state, token: f.token, symbol: f.symbol,
+    ethUsd, tokenUsd, priceStale: tokenUsd === 0n || Number(updatedAt) > now || now - Number(updatedAt) > f.maxPriceAge
+  };
+}
+
+/* Outpost struct: style, name, then an 80-byte message across three words. */
+function decodeOutpost(w) {
+  const name = text(w[1]), message = text(w[2] + w[3] + w[4]), style = Number(W(w[0]));
+  return name || message ? { style, name, message } : null;
+}
+
+export async function readAccount(account, token) {
+  const a = padAddr(account);
+  const [acct, bal] = await Promise.all([call(SEL.getAccount, a), callAt(token, SEL.balanceOf, a)]);
+  const v = words(acct).map(W);
+  return { weight: v[0], earned: v[1], ethCredit: v[2], tokenCredit: v[3], presaleClaims: Number(v[4]), tokenBalance: W(words(bal)[0]) };
+}
+
+export async function readEvents() {
+  if (DEPLOY_BLOCK === null) throw new Error("Set CONFIG.deployBlock so activity can be read from the chain.");
+  const head = BigInt(await rpc("eth_blockNumber")), out = [];
+  for (let from = DEPLOY_BLOCK; from <= head; from += 50000n) {
+    const to = from + 49999n > head ? head : from + 49999n;
+    const logs = await rpc("eth_getLogs", [{ address: CONTRACT, topics: [TOPIC_ACQUIRED], fromBlock: "0x" + from.toString(16), toBlock: "0x" + to.toString(16) }]);
+    for (const l of logs) out.push(decodeAcquired(l));
+  }
+  out.sort((a, b) => a.block === b.block ? b.logIndex - a.logIndex : a.block > b.block ? -1 : 1);
+  const blocks = [...new Set(out.slice(0, 120).map(e => e.block))], stamps = new Map();
+  await Promise.all(blocks.map(async bn => { const b = await rpc("eth_getBlockByNumber", ["0x" + bn.toString(16), false]); stamps.set(bn, Number(BigInt(b.timestamp))); }));
+  out.forEach(e => e.ts = stamps.get(e.block) ?? null);
+  return out;
+}
+
+/* TerritoryAcquired: indexed id, buyer, previousOwner; data paidInToken, priceUsd, paid, fee, nextPriceUsd. */
+export function decodeAcquired(l) {
+  const d = words(l.data).map(W), prev = wAddr(l.topics[3].slice(2)), territoryId = Number(BigInt(l.topics[1]));
+  return {
+    territoryId, sectorId: Math.floor(territoryId / SECTOR_SIZE), buyer: wAddr(l.topics[2].slice(2)), previousOwner: isZero(prev) ? null : prev,
+    inToken: d[0] === 1n, priceUsd: d[1], paid: d[2], fee: d[3], nextPriceUsd: d[4],
+    tx: l.transactionHash, block: BigInt(l.blockNumber), logIndex: Number(BigInt(l.logIndex)), ts: null
+  };
+}

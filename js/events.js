@@ -1,0 +1,91 @@
+/* Global delegated event handlers (click, keys, hover, resize, routing). */
+import { fmtEth, fmtUsd, label, short } from "./lib/format.js";
+import { S } from "./state.js";
+import { refresh, refreshAccount } from "./data/sync.js";
+import { connect, disconnect, ensureChain } from "./wallet/wallet.js";
+import { txError } from "./wallet/errors.js";
+import { cancelFlow, confirmAcquire, faucet, prepareAcquire, saveOutpost, withdraw } from "./wallet/transactions.js";
+import { toast } from "./ui/toast.js";
+import { go, route } from "./router.js";
+import { render } from "./render.js";
+import { onScrollNav } from "./ui/effects.js";
+
+function scrollToId(id) {
+  const el = document.getElementById(id);
+  if (el) { el.scrollIntoView({ behavior: "smooth", block: "start" }); S.navOpen = false; document.querySelector(".mobile-menu")?.classList.remove("open"); }
+}
+document.addEventListener("click", e => {
+  const el = e.target.closest("[data-act],[data-tile],[data-scroll],[data-href],[data-metric],[data-filter]");
+  if (!el) return;
+  if (el.dataset.scroll) {
+    const id = el.dataset.scroll, { path } = route();
+    const target = ["product", "markets", "how"].includes(id) ? "/" : "/docs";
+    if (path !== target) { e.preventDefault(); go(target); setTimeout(() => scrollToId(id), 60); } else { e.preventDefault(); scrollToId(id); }
+    return;
+  }
+  if (el.dataset.href) { go(el.dataset.href); return; }
+  if (el.dataset.metric) { S.metric = el.dataset.metric; render(); return; }
+  if (el.dataset.filter) { S.actFilter = el.dataset.filter; S.actShown = 50; render(); return; }
+  if (el.dataset.tile !== undefined) {
+    const id = Number(el.dataset.tile);
+    if (el.closest("[data-preview]")) { S.homeSel = id; render(); return; }
+    const sm = el.closest("[data-sectormap]");
+    if (sm) { go("/app/map?sector=" + sm.dataset.sectormap + "&t=" + id); return; }
+    const { q } = route(); q.set("t", id); go("/app/map?" + q.toString()); return;
+  }
+  const a = el.dataset.act;
+  if (a === "connect") connect();
+  else if (a === "disconnect") { if (confirm("Disconnect " + short(S.account) + "?")) disconnect(); }
+  else if (a === "switch") ensureChain().then(() => { refreshAccount().then(render); }).catch(err => { const i = txError(err); if (i.kind !== "rejected") toast("error", i.title, i.detail); });
+  else if (a === "menu") { S.navOpen = !S.navOpen; document.querySelector(".mobile-menu")?.classList.toggle("open", S.navOpen); }
+  else if (a === "opennav") { S.navOpen = true; render(); }
+  else if (a === "closenav") { S.navOpen = false; render(); }
+  else if (a === "clearsel") { const { q } = route(); q.delete("t"); const s = q.toString(); go("/app/map" + (s ? "?" + s : "")); }
+  else if (a === "acquire") prepareAcquire(Number(el.dataset.id));
+  else if (a === "confirm") confirmAcquire();
+  else if (a === "cancelflow") { cancelFlow(); S.flow = { kind: "idle" }; render(); }
+  else if (a === "withdraw") withdraw(el.dataset.kind);
+  else if (a === "faucet") faucet();
+  else if (a === "currency") { cancelFlow(); S.currency = el.dataset.value; S.flow = { kind: "idle" }; render(); }
+  else if (a === "retry") { S.snapErr = null; S.loading = true; render(); refresh(); }
+  else if (a === "more") { S.actShown += 50; render(); }
+});
+document.addEventListener("submit", async e => {
+  const form = e.target.closest("[data-outpost]"); if (!form) return;
+  e.preventDefault();
+  const d = new FormData(form), id = form.dataset.outpost;
+  if (await saveOutpost(Number(id), Number(d.get("style")), String(d.get("name")).trim(), String(d.get("message")).trim())) { delete S.drafts[id]; render(); }
+});
+// Keep unsaved outpost text across the periodic re-render.
+document.addEventListener("input", e => {
+  const form = e.target.closest?.("[data-outpost]"); if (form) S.drafts[form.dataset.outpost] = Object.fromEntries(new FormData(form));
+});
+document.addEventListener("change", e => { if (e.target.matches("[data-sectorsel]")) { S.actSector = e.target.value; S.actShown = 50; render(); } });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") {
+    if (S.navOpen) { S.navOpen = false; render(); return; }
+    const { path, q } = route();
+    if (path === "/app/map" && q.has("t")) { q.delete("t"); const s = q.toString(); go("/app/map" + (s ? "?" + s : "")); }
+    return;
+  }
+  const t = e.target.closest?.("[data-tile]"); if (!t) return;
+  const mv = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: +t.dataset.cols, ArrowUp: -t.dataset.cols }[e.key];
+  if (mv === undefined) return;
+  e.preventDefault();
+  const tiles = [...t.parentElement.querySelectorAll("[data-tile]")], i = +t.dataset.idx;
+  tiles[Math.min(tiles.length - 1, Math.max(0, i + mv))]?.focus();
+});
+document.addEventListener("mouseover", e => {
+  const t = e.target.closest?.("[data-map] [data-tile]"), c = document.getElementById("canvas");
+  c?.querySelector(".tip")?.remove();
+  if (!t || !c || !S.snap) return;
+  const tr = S.snap.territories[+t.dataset.tile], s = S.snap.sectors[tr.sectorId], cr = c.getBoundingClientRect(), r = t.getBoundingClientRect();
+  const tip = document.createElement("div"); tip.className = "tip";
+  tip.style.left = (r.left - cr.left + r.width / 2) + "px"; tip.style.top = (r.top - cr.top) + "px";
+  tip.innerHTML = `<div><span>${label(s.code, tr.index)}</span><span class="faint"> / </span><span class="${tr.owned ? "muted" : "lime"}">${tr.owned ? "Owned" : "Available"}</span><div class="subtle">${tr.priceUsd !== undefined ? fmtUsd(tr.priceUsd) + " · " : ""}${fmtEth(tr.price)} ETH</div></div>`;
+  c.appendChild(tip);
+});
+
+window.addEventListener("scroll", onScrollNav, { passive: true });
+let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (route().path.startsWith("/app")) render(); }, 150); });
+window.addEventListener("hashchange", render);

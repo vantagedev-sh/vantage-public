@@ -1,0 +1,26 @@
+/* Deployment config and resolved network constants. Edit CONFIG to go live. */
+
+/* ════════════════════════════════════════════════════════════════════
+   CONFIG — the only part you need to edit.
+   Network values are from https://docs.robinhood.com/chain/connecting
+   Leave CONTRACT empty until VantageTerritories is deployed: the site
+   then runs in clearly-labelled sample-data mode with buying disabled.
+   ════════════════════════════════════════════════════════════════════ */
+export const CONFIG = {
+  network: "testnet",      // "testnet" (46630), "mainnet" (4663) or "local" (Anvil, 31337)
+  contract: "",            // e.g. "0x1234…" — your deployed VantageTerritories address
+  deployBlock: "",         // block number the contract was deployed in, e.g. "1234567"
+  rpcUrl: "",              // optional: your Alchemy/provider URL; empty = official public RPC
+  social: { x: "", discord: "", github: "" } // optional; empty links are hidden
+};
+
+const NETWORKS = {
+  testnet: { id: 46630, name: "Robinhood Chain Testnet", rpc: "https://rpc.testnet.chain.robinhood.com", explorer: "https://explorer.testnet.chain.robinhood.com" },
+  mainnet: { id: 4663, name: "Robinhood Chain", rpc: "https://rpc.mainnet.chain.robinhood.com", explorer: "https://robinhoodchain.blockscout.com" },
+  local: { id: 31337, name: "Local Anvil", rpc: "http://127.0.0.1:8545", explorer: "" }
+};
+export const NET = NETWORKS[CONFIG.network] || NETWORKS.testnet;
+export const RPC_URL = CONFIG.rpcUrl || NET.rpc;
+export const CONTRACT = /^0x[0-9a-fA-F]{40}$/.test(CONFIG.contract) ? CONFIG.contract.toLowerCase() : null;
+export const DEPLOY_BLOCK = /^\d+$/.test(CONFIG.deployBlock) ? BigInt(CONFIG.deployBlock) : null;
+export const LIVE = !!CONTRACT;

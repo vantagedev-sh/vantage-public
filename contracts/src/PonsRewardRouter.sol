@@ -24,7 +24,8 @@ contract PonsRewardRouter {
     address public operator;
     uint256 public holderEth; // waiting to be turned into rewards
     uint256 public creatorEth; // waiting for the creator to withdraw
-    uint256 public totalEthReceived;
+    uint256 public totalEthReceived; // Pons fees (and any other plain transfers)
+    uint256 public totalGameEth; // the holders' share of ETH takeovers
     uint256 public totalEthSpent;
     uint256 public totalRewarded;
     uint256 private _lock = 1;
@@ -32,6 +33,7 @@ contract PonsRewardRouter {
     event FeesReceived(uint256 amount, uint256 toHolders, uint256 toCreator);
     event RewardsBought(uint256 ethSpent, uint256 tokensDeposited);
     event CreatorWithdrawal(uint256 amount);
+    event GameEthReceived(uint256 amount);
     event OperatorSet(address operator);
     event HolderShareChanged(uint256 oldBps, uint256 newBps);
 
@@ -66,6 +68,15 @@ contract PonsRewardRouter {
 
     /// @dev Deliberately empty so even a sender that forwards little gas succeeds. `sync` does the split.
     receive() external payable {}
+
+    /// @notice The game's takeover reward share. All of it goes to holders; the fee split doesn't apply.
+    /// @dev    Booked immediately, so `sync` never treats it as a Pons fee.
+    function addGameEth() external payable {
+        if (msg.sender != address(game)) revert NotAllowed();
+        holderEth += msg.value;
+        totalGameEth += msg.value;
+        emit GameEthReceived(msg.value);
+    }
 
     /// @notice Splits any ETH that has arrived since the last split.
     function sync() public {

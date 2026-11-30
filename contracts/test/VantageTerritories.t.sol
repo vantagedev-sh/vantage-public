@@ -118,7 +118,7 @@ contract VantageTerritoriesTest {
         buyToken(ALICE, 1);
         eq(game.ethCredit(TREASURY), w);
         eq(game.tokenCredit(TREASURY), t);
-        eq(game.ethForBuyback(), 0);
+        eq(game.pendingHolderEth(), 0);
     }
 
     function testPresaleBlocksTakeoverUntilExactActivation() public {
@@ -205,7 +205,7 @@ contract VantageTerritoriesTest {
         eq(cost, 0.0006 ether); // $1.20
         uint256 fee = cost * 5 / 100;
         eq(game.ethCredit(ALICE), cost - fee);
-        eq(game.ethForBuyback(), fee * 80 / 100);
+        eq(game.pendingHolderEth(), fee * 80 / 100);
         eq(game.ethCredit(TREASURY), 0.0005 ether + fee - fee * 80 / 100);
         eq(game.priceUsdOf(0), 1.44e6);
     }
@@ -429,8 +429,6 @@ contract VantageTerritoriesTest {
         vm.expectRevert(VT.NotOwner.selector);
         game.depositReward(1);
         vm.expectRevert(VT.NotOwner.selector);
-        game.withdrawBuyback(1);
-        vm.expectRevert(VT.NotOwner.selector);
         game.setPaused(true);
         vm.expectRevert(VT.NotOwner.selector);
         game.transferOwnership(ALICE);
@@ -440,20 +438,17 @@ contract VantageTerritoriesTest {
         price.setPrices(1, 1);
     }
 
-    function testBuybackLimitedToBucket() public {
+    function testHolderEthWaitsAndOwnerCannotTakeIt() public {
         buyEth(ALICE, 0);
         activate();
-        buyEth(BOB, 0);
-        uint256 bucket = game.ethForBuyback();
+        uint256 cost = buyEth(BOB, 0);
+        uint256 share = cost * 5 / 100 * 80 / 100;
+        eq(game.pendingHolderEth(), share); // no reward contract yet
+        eq(game.ethCredit(address(this)), 0);
         vm.expectRevert(VT.NothingToWithdraw.selector);
-        game.withdrawBuyback(bucket + 1);
-        uint256 beforeBal = address(this).balance;
-        game.withdrawBuyback(bucket);
-        eq(address(this).balance - beforeBal, bucket);
-        eq(game.ethForBuyback(), 0);
+        game.flushHolderEth();
     }
 
-    // ───────── outposts, pause, reentrancy ─────────
     function outpost() internal pure returns (VT.Outpost memory) {
         return VT.Outpost(42, bytes32("My Base"), bytes32("gm"), bytes32(0), bytes32(0));
     }

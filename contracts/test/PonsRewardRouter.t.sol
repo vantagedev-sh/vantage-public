@@ -43,6 +43,18 @@ contract BrokenEscrow is IFeeEscrow {
     }
 }
 
+contract BrokenSink {
+    address public immutable game;
+
+    constructor(address g) {
+        game = g;
+    }
+
+    function addGameEth() external payable {
+        revert("down");
+    }
+}
+
 contract PonsRewardRouterTest {
     Vm private constant vm = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
 
@@ -326,13 +338,100 @@ contract PonsRewardRouterTest {
         game.depositReward(1);
     }
 
-    function testRemovedRewarderCannotDeposit() public {
+    function testRewarderCanOnlyBeSetOnce() public {
+        Router other = newRouter(buyer);
+        vm.expectRevert(VT.RewarderAlreadySet.selector);
+        game.setRewarder(address(other));
+        vm.expectRevert(VT.RewarderAlreadySet.selector);
         game.setRewarder(address(0));
+    }
+
+    function testRewarderMustBeAContractForThisGame() public {
+        VT other = new VT(IERC20(address(token)), price, address(0xBEEF), 0, 2 days, 365 days);
+        vm.expectRevert(VT.BadConfig.selector);
+        other.setRewarder(STRANGER); // a plain wallet
+        vm.expectRevert(VT.BadConfig.selector);
+        other.setRewarder(address(router)); // belongs to another game
+        vm.expectRevert();
+        other.setRewarder(address(escrow)); // not a reward contract
+    }
+
+    // ───────── ETH takeover rewards arrive automatically ─────────
+    function takeover() internal returns (uint256 share) {
+        buyTile(ALICE, 0);
+        vm.warp(game.activationTime());
+        (, uint256 cost,) = game.quote(0);
+        buyTile(BOB, 0);
+        share = cost * 5 / 100 * 80 / 100;
+    }
+
+    function testTakeoverSendsHolderEthStraightToRouter() public {
+        uint256 share = takeover();
+        require(share > 0, "share");
+        eq(router.holderEth(), share);
+        eq(router.totalGameEth(), share);
+        eq(game.pendingHolderEth(), 0);
+        eq(address(router).balance, share);
+    }
+
+    function testGameEthIsNotSplitOrCountedAsFees() public {
+        uint256 share = takeover();
+        router.sync();
+        eq(router.creatorEth(), 0);
+        eq(router.totalEthReceived(), 0);
         payFees(router, 1 ether);
+        eq(router.holderEth(), share + 0.3 ether);
+        eq(router.creatorEth(), 0.7 ether);
         vm.prank(CREATOR);
-        vm.expectRevert(VT.NotOwner.selector);
-        router.buyAndReward(0.3 ether, 1);
-        eq(router.holderEth(), 0.3 ether);
+        router.setHolderBps(0); // changing the fee share leaves takeover rewards alone
+        eq(router.holderEth(), share + 0.3 ether);
+    }
+
+    function testTakeoverRewardsCanBeBoughtAsVantage() public {
+        uint256 share = takeover();
+        vm.prank(CREATOR);
+        router.buyAndReward(share, 1);
+        eq(token.balanceOf(address(game)), buyer.amountFor(share));
+    }
+
+    function testCreatorCannotWithdrawGameEth() public {
+        takeover();
+        vm.prank(CREATOR);
+        vm.expectRevert(Router.NothingToWithdraw.selector);
+        router.withdrawCreator();
+    }
+
+    function testEarlierEthCatchesUpAndFlushWorks() public {
+        VT other = new VT(IERC20(address(token)), price, address(0xBEEF), 0, 2 days, 365 days);
+        VT saved = game;
+        game = other;
+        uint256 share = takeover(); // before any reward contract exists
+        eq(other.pendingHolderEth(), share);
+        Router late = newRouter(buyer);
+        other.setRewarder(address(late));
+        vm.prank(STRANGER); // anyone may deliver it
+        other.flushHolderEth();
+        eq(late.holderEth(), share);
+        eq(other.pendingHolderEth(), 0);
+        game = saved;
+    }
+
+    function testOnlyTheGameCanAddGameEth() public {
+        vm.prank(ALICE);
+        vm.expectRevert(Router.NotAllowed.selector);
+        router.addGameEth{value: 1}();
+    }
+
+    function testBrokenRewardContractNeverBlocksTakeovers() public {
+        VT other = new VT(IERC20(address(token)), price, address(0xBEEF), 0, 2 days, 365 days);
+        other.setRewarder(address(new BrokenSink(address(other))));
+        game = other;
+        uint256 share = takeover(); // succeeds anyway
+        (VT.Account memory seller) = other.getAccount(ALICE);
+        require(seller.ethCredit > 0, "seller paid");
+        eq(other.pendingHolderEth(), share);
+        vm.expectRevert(VT.TransferFailed.selector);
+        other.flushHolderEth();
     }
 
     function testOnlyOwnerSetsRewarder() public {

@@ -4,7 +4,7 @@ import { S } from "./state.js";
 import { refresh, refreshAccount } from "./data/sync.js";
 import { connect, disconnect, ensureChain } from "./wallet/wallet.js";
 import { txError } from "./wallet/errors.js";
-import { cancelFlow, checkpoint, confirmAcquire, depositRewards, faucet, prepareAcquire, saveOutpost, setPaused, setTestPrices, transferOwnership, withdraw, withdrawBuyback, buyRewards, collectFees, setHolderShare, setRewarder, simulateFees, withdrawCreatorShare } from "./wallet/transactions.js";
+import { cancelFlow, checkpoint, confirmAcquire, depositRewards, faucet, prepareAcquire, saveOutpost, setPaused, setTestPrices, transferOwnership, withdraw, flushHolderEth, buyRewards, collectFees, setHolderShare, setRewarder, simulateFees, withdrawCreatorShare } from "./wallet/transactions.js";
 import { toast } from "./ui/toast.js";
 import { go, route } from "./router.js";
 import { render } from "./render.js";
@@ -67,6 +67,12 @@ async function askShare(text) {
     body: `<p>Now: ${example(old)}.</p><p>New: ${example(bps)}.</p><p>Fees already in the reward contract or waiting to be claimed keep the old split. Fees not yet released by Pons will get the new one.</p>${bps < old ? '<p class="down">This lowers what territory owners receive. Everyone can see the new share, so tell them first.</p>' : ""}` });
   return ok && S.account === account ? setHolderShare(bps) : false;
 }
+async function askSetRewarder() {
+  const target = S.snap.router.address, account = S.account;
+  const ok = await confirmDialog({ title: "Approve this reward contract?", confirmText: "Approve permanently", requireText: target.slice(-6), danger: true,
+    body: `<p class="modal-addr">${esc(target)}</p><p>This is permanent. The holders' share of every ETH takeover will go to this contract, and the game can never be pointed anywhere else.</p>` });
+  if (ok && S.account === account) setRewarder();
+}
 /* Selecting on the landing page opens the buying console without leaving the page. */
 function selectOnHome(id, fromHero) {
   if (id !== S.homeSel && !["sign", "pending"].includes(S.flow.kind)) { cancelFlow(); S.flow = { kind: "idle" }; }
@@ -122,7 +128,8 @@ document.addEventListener("click", e => {
   else if (a === "export") downloadActivity();
   else if (a === "collect") collectFees();
   else if (a === "withdrawcreator") withdrawCreatorShare();
-  else if (a === "setrewarder") setRewarder();
+  else if (a === "setrewarder") askSetRewarder();
+  else if (a === "flush") flushHolderEth();
   else if (a === "copy") navigator.clipboard?.writeText(el.dataset.text).then(() => toast("success", "Address copied", "", 2500), () => toast("error", "Couldn't copy", "Select the address and copy it yourself."));
   else if (a === "random") {
     const where = el.dataset.where, id = randomOpen(where === "home" ? S.homeSel : S.selected);
@@ -141,7 +148,6 @@ document.addEventListener("submit", async e => {
 });
 const ADMIN = {
   deposit: d => depositRewards(d.deposit),
-  buyback: d => withdrawBuyback(d.buyback),
   prices: d => setTestPrices(d.ethUsd, d.tokenUsd),
   transfer: d => askTransfer(d.newOwner),
   share: d => askShare(d.share),

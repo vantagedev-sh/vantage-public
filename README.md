@@ -31,8 +31,8 @@ Then set `network: "local"`, `contract` (the `VantageTerritories` address) and
 `deployBlock` in `js/config.js`, import an anvil test key into a separate wallet
 profile, and serve the site. **Revert the config before publishing.**
 
-The presale lasts 5 days by default. Set `PRESALE_SECONDS` before deploying to
-shorten it, or move anvil's clock: `cast rpc evm_increaseTime 432000`, then
+The presale lasts 2 days by default. Set `PRESALE_SECONDS` before deploying to
+shorten it, or move anvil's clock: `cast rpc evm_increaseTime 172800`, then
 `cast rpc evm_mine`. The test price source goes stale after 30 days.
 
 ## Publish

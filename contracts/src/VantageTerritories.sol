@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
-import {IERC20, IPriceSource} from "./Interfaces.sol";
+import {IERC20, IPriceSource, IHolderSink} from "./Interfaces.sol";
 
 /// @title VantageTerritories
 /// @notice 256 hex territories (4 sectors of 8x8) bought with ETH or VANTAGE at USD prices.
@@ -51,7 +51,7 @@ contract VantageTerritories {
         uint256 totalWeight;
         uint256 rewardRate; // token wei per second, scaled by 1e18
         uint256 periodFinish;
-        uint256 ethForBuyback;
+        uint256 pendingHolderEth;
         uint256 paused;
     }
 
@@ -73,7 +73,7 @@ contract VantageTerritories {
 
     address public owner;
     bool public paused;
-    address public rewarder; // one extra address allowed to deposit rewards
+    address public rewarder; // reward contract: may deposit, and receives the holders' ETH. Set once.
 
     uint256 public level;
     uint256 public candidateLevel;
@@ -86,7 +86,7 @@ contract VantageTerritories {
     mapping(address => uint256) public presaleClaims;
     mapping(address => uint256) public ethCredit;
     mapping(address => uint256) public tokenCredit;
-    uint256 public ethForBuyback;
+    uint256 public pendingHolderEth; // holders' ETH that hasn't reached the reward contract yet
 
     uint256 public totalWeight;
     mapping(address => uint256) public weightOf;
@@ -114,7 +114,7 @@ contract VantageTerritories {
     event RewardAdded(address indexed from, uint256 amount, uint256 periodFinish);
     event RewardClaimed(address indexed account, uint256 amount);
     event Withdrawal(address indexed account, bool isToken, uint256 amount);
-    event BuybackWithdrawn(address indexed to, uint256 amount);
+    event HolderEthForwarded(address indexed rewarder, uint256 amount);
     event LevelUnlocked(uint256 level, uint256 claimPriceUsd);
     event PausedSet(bool paused);
     event RewarderSet(address indexed rewarder);
@@ -137,6 +137,7 @@ contract VantageTerritories {
     error TextTooLong();
     error Reentrancy();
     error BadConfig();
+    error RewarderAlreadySet();
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
@@ -291,8 +292,26 @@ contract VantageTerritories {
         uint256 toRewards = fee * REWARD_SHARE_BPS / BPS;
         credit[prev] += cost - fee;
         credit[treasury] += fee - toRewards;
-        if (inToken) _addReward(toRewards);
-        else ethForBuyback += toRewards;
+        if (inToken) {
+            _addReward(toRewards);
+        } else {
+            pendingHolderEth += toRewards;
+            _forwardHolderEth();
+        }
+    }
+
+    /// @dev Sends everything waiting to the reward contract. If it refuses, the ETH stays here for
+    ///      later, so a broken reward contract can never block a takeover.
+    function _forwardHolderEth() private {
+        uint256 amount = pendingHolderEth;
+        address to = rewarder;
+        if (amount == 0 || to == address(0)) return;
+        pendingHolderEth = 0;
+        try IHolderSink(to).addGameEth{value: amount}() {
+            emit HolderEthForwarded(to, amount);
+        } catch {
+            pendingHolderEth = amount;
+        }
     }
 
     // ───────────────────────── Neighbors and weight ─────────────────────────
@@ -411,13 +430,12 @@ contract VantageTerritories {
         _push(msg.sender, amount);
     }
 
-    /// @notice The owner takes the ETH reward share to buy VANTAGE and deposit it.
-    /// @dev    TRUST ASSUMPTION: the contract cannot force the owner to deposit.
-    function withdrawBuyback(uint256 amount) external onlyOwner nonReentrant {
-        if (amount == 0 || amount > ethForBuyback) revert NothingToWithdraw();
-        ethForBuyback -= amount;
-        emit BuybackWithdrawn(msg.sender, amount);
-        _sendEth(msg.sender, amount);
+    /// @notice Anyone may retry delivering holders' ETH. It can only go to the reward contract;
+    ///         the owner has no way to withdraw it.
+    function flushHolderEth() external nonReentrant {
+        if (pendingHolderEth == 0 || rewarder == address(0)) revert NothingToWithdraw();
+        _forwardHolderEth();
+        if (pendingHolderEth != 0) revert TransferFailed();
     }
 
     function _sendEth(address to, uint256 amount) private {
@@ -454,8 +472,10 @@ contract VantageTerritories {
         emit PausedSet(value);
     }
 
-    /// @notice Zero removes the rewarder. It can only deposit its own tokens.
+    /// @notice Permanent. Holders can then check one address to see where their ETH goes.
     function setRewarder(address to) external onlyOwner {
+        if (rewarder != address(0)) revert RewarderAlreadySet();
+        if (to.code.length == 0 || IHolderSink(to).game() != address(this)) revert BadConfig();
         rewarder = to;
         emit RewarderSet(to);
     }
@@ -470,7 +490,7 @@ contract VantageTerritories {
     function getState() external view returns (State memory) {
         return State(
             startTime, activationTime, level, candidateLevel, candidateSince, claimPriceUsd(),
-            totalWeight, rewardRate, periodFinish, ethForBuyback, paused ? 1 : 0
+            totalWeight, rewardRate, periodFinish, pendingHolderEth, paused ? 1 : 0
         );
     }
 

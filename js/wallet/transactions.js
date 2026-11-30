@@ -191,12 +191,8 @@ export async function depositRewards(textAmount) {
   } catch (e) { return invalid(new Error(txError(e).detail)); }
   return toGame("deposit", ["depositReward", amount], "Rewards deposited");
 }
-export function withdrawBuyback(textAmount) {
-  let amount;
-  try { amount = parseUnits(textAmount, 18, "an amount"); } catch (e) { return invalid(e); }
-  if (amount > S.snap.state.ethForBuyback) return invalid(new Error("That is more than the contract has set aside."));
-  return toGame("buyback", ["withdrawBuyback", amount], "Buyback ETH withdrawn");
-}
+/** Open to anyone: delivers holder ETH that is still waiting in the game. */
+export const flushHolderEth = () => toGame("flush", ["flushHolderEth"], "Takeover rewards delivered");
 export async function setTestPrices(ethText, tokenText) {
   let eth, token;
   try { eth = parseUnits(ethText, 6, "the ETH price"); token = parseUnits(tokenText, 18, "the token price"); } catch (e) { return invalid(e); }

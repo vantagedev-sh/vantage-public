@@ -88,7 +88,7 @@ export function homePage() {
   </div></section>
 
   <section class="sec" id="how"><div class="wrap in howg">
-    <div class="reveal"><p class="label">How it works</p><h2 class="h2">From wallet to position in five steps.</h2><p class="muted" style="margin-top:20px;max-width:380px">Each acquisition steps the territory's price up. Holders are paid by the next buyer, minus a 5% fee that mostly funds holder rewards, so ground worth holding becomes ground worth contesting.</p></div>
+    <div class="reveal"><p class="label">How it works</p><h2 class="h2">From wallet to position in five steps.</h2><p class="muted" style="margin-top:20px;max-width:380px">Each acquisition raises a territory's price by 20%. If someone takes yours over, you're credited 95% of what they pay. A takeover may never happen, so you may not get your money back.</p></div>
     <ol class="steps">${STEPS.map((s, i) => `<li class="reveal"><span class="n">${String(i + 1).padStart(2, "0")}</span><div><h3>${s[0]}</h3><p>${s[1]}</p></div></li>`).join("")}</ol>
   </div></section>
 

@@ -31,3 +31,9 @@ interface IRewardPool {
     function token() external view returns (address);
     function depositReward(uint256 amount) external;
 }
+
+/// @dev The game's view of the reward contract.
+interface IHolderSink {
+    function addGameEth() external payable;
+    function game() external view returns (address);
+}

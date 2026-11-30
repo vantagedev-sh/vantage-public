@@ -14,7 +14,7 @@ interface Vm {
 }
 
 /// @notice TESTNET / LOCAL ONLY deployment with a valueless token and typed-in prices.
-/// Optional env: PRESALE_SECONDS (default 5 days), TREASURY (default: the deployer).
+/// Optional env: PRESALE_SECONDS (default 2 days), TREASURY (default: the deployer).
 contract DeployTestnet {
     Vm private constant vm = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
 
@@ -22,7 +22,7 @@ contract DeployTestnet {
 
     function run() external returns (VantageTerritories game, TestVantage token, TestPriceSource price) {
         require(block.chainid == 46630 || block.chainid == 31337, "testnet or local only");
-        uint256 presale = vm.envOr("PRESALE_SECONDS", uint256(5 days));
+        uint256 presale = vm.envOr("PRESALE_SECONDS", uint256(2 days));
         address treasury = vm.envOr("TREASURY", msg.sender);
 
         vm.startBroadcast();

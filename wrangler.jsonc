@@ -1,0 +1,8 @@
+// Cloudflare Worker settings for the staging site (static files only).
+// Only dist/ is published. Build it first:
+//   mkdir -p dist && cp -r index.html css js dist/
+{
+  "name": "vantage-staging",
+  "compatibility_date": "2026-11-27",
+  "assets": { "directory": "./dist" }
+}

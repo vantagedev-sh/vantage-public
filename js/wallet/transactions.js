@@ -166,6 +166,19 @@ export async function buyRewards(ethText, minText) {
   }
   return toRouter("buy", ["buyAndReward", amount, min], "Rewards bought and deposited");
 }
+/** Sends exactly this ETH to buy rewards for owners. Resolves the quote used for the confirmation. */
+export async function quoteDeposit(ethText) {
+  let value;
+  try { value = parseUnits(ethText, 18, "the ETH amount"); } catch (e) { return invalid(e) || null; }
+  const r = S.snap.router;
+  if (!r.quoteable) return invalid(new Error("The token buyer can't give a quote, so no safe minimum can be set.")) || null;
+  try {
+    if (BigInt(await rpc("eth_getBalance", [S.account, "latest"])) < value) return invalid(new Error("Your wallet doesn't hold that much ETH.")) || null;
+    const tokens = W(words(await callAt(r.buyer, SEL.amountFor, pad(value)))[0]);
+    return { value, tokens, min: tokens * 99n / 100n };
+  } catch (e) { return invalid(new Error(txError(e).detail)) || null; }
+}
+export const depositEthRewards = ({ value, min }) => simpleTx("direct", { to: S.snap.router.address, data: "0x" + SEL.depositAndReward + pad(min), value: hex(value) }, "Rewards added to the next drop");
 export function simulateFees(ethText) {
   let value;
   try { value = parseUnits(ethText, 18, "the ETH amount"); } catch (e) { return invalid(e); }

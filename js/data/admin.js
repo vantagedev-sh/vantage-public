@@ -14,19 +14,6 @@ export function revenue(events) {
   return r;
 }
 
-/** The reward stream. `rate` is token wei per second scaled by 1e18; nothing streams before activation. */
-export function rewardStream(state) {
-  const from = Math.max(state.now, state.activationTime);
-  const left = state.periodFinish > from ? state.periodFinish - from : 0;
-  return {
-    active: left > 0 && state.rewardRate > 0n,
-    waiting: state.now < state.activationTime,
-    remaining: BigInt(left) * state.rewardRate / 10n ** 18n,
-    perDay: state.rewardRate * 86400n / 10n ** 18n,
-    endsAt: state.periodFinish
-  };
-}
-
 export function activityCsv(events, sectors, symbol) {
   const head = ["block", "time_utc", "territory", "type", "buyer", "previous_owner", "currency", "paid", "price_usd", "fee", "transaction"];
   const dec = (v, d) => { const s = v.toString().padStart(d + 1, "0"); return s.slice(0, -d) + "." + s.slice(-d); };

@@ -334,7 +334,7 @@ contract VantageTerritoriesTest {
             uint256 expected;
             for (uint256 id; id < 24; id++) {
                 if (owners[id] != users[u]) continue;
-                expected += 100;
+                expected += game.baseWeightOf(id);
                 (uint256[6] memory ids, uint256 n) = game.neighborsOf(id);
                 for (uint256 i; i < n; i++) {
                     if (owners[ids[i]] == users[u]) expected += 10;
@@ -346,17 +346,54 @@ contract VantageTerritoriesTest {
         eq(game.totalWeight(), sum);
     }
 
-    // ───────── rewards ─────────
-    function testNothingBeforeActivationThenStreams() public {
+    // ───────── tiers ─────────
+    function testTierLayout() public view {
+        uint256[4] memory count; // index = weight / 100
+        for (uint256 id; id < 256; id++) {
+            uint256 w = game.baseWeightOf(id);
+            require(w == 100 || w == 200 || w == 300, "weight");
+            count[w / 100]++;
+            require(w == game.baseWeightOf((id + 64) % 256), "same layout in every sector");
+        }
+        eq(count[3], 16);
+        eq(count[2], 48);
+        eq(count[1], 192);
+        eq(game.baseWeightOf(27), 300); // row 3, column 3
+        eq(game.baseWeightOf(18), 200); // row 2, column 2
+        eq(game.baseWeightOf(0), 100);
+    }
+
+    function testCoreEarnsThreeTimesStandard() public {
+        activate();
+        buyEth(ALICE, 27);
+        buyEth(BOB, 0);
+        game.depositReward(400e18);
+        vm.warp(game.nextDrop());
+        near(game.earned(ALICE), 300e18, 1e6);
+        near(game.earned(BOB), 100e18, 1e6);
+    }
+
+    // ───────── daily drops at 02:00 UTC ─────────
+    function testDropTimeIsTwoAmUtc() public view {
+        uint256 day = 20_000 days;
+        eq(game.dropAfter(day), day + 2 hours);
+        eq(game.dropAfter(day + 2 hours - 1), day + 2 hours);
+        eq(game.dropAfter(day + 2 hours), day + 1 days + 2 hours); // strictly after
+        eq(game.dropAfter(day + 23 hours), day + 1 days + 2 hours);
+        eq(game.nextDrop() % 1 days, 2 hours);
+        require(game.nextDrop() > game.activationTime(), "after presale");
+        require(game.nextDrop() - game.activationTime() <= 1 days, "first one");
+    }
+
+    function testNothingUntilFirstDropAfterPresale() public {
         buyEth(ALICE, 0);
         game.depositReward(1000e18);
         vm.warp(game.activationTime());
         eq(game.earned(ALICE), 0);
-        vm.warp(vm.getBlockTimestamp() + 12 hours);
-        near(game.earned(ALICE), 500e18, 1e6);
-        vm.warp(vm.getBlockTimestamp() + 30 days);
+        vm.warp(game.nextDrop() - 1);
+        eq(game.earned(ALICE), 0);
+        vm.warp(game.nextDrop());
         near(game.earned(ALICE), 1000e18, 1e6);
-        require(game.earned(ALICE) <= 1000e18, "overpaid");
     }
 
     function testNoSameBlockSniping() public {
@@ -368,35 +405,75 @@ contract VantageTerritoriesTest {
         eq(game.earned(BOB), 0);
     }
 
-    function testLateBuyerOnlyGetsFutureStream() public {
+    /// The snapshot is exactly 02:00 even when nobody touches the contract until later.
+    function testBuyerAfterTwoAmGetsNothingFromThatDrop() public {
         activate();
         buyEth(ALICE, 0);
         game.depositReward(1000e18);
-        vm.warp(vm.getBlockTimestamp() + 12 hours);
-        buyEth(BOB, 20);
-        vm.warp(vm.getBlockTimestamp() + 12 hours);
-        near(game.earned(ALICE), 750e18, 1e6);
-        near(game.earned(BOB), 250e18, 1e6);
+        vm.warp(game.nextDrop() + 1);
+        buyEth(BOB, 27);
+        near(game.earned(ALICE), 1000e18, 1e6);
+        eq(game.earned(BOB), 0);
     }
 
-    function testTimeWithoutOwnersCarriesForward() public {
+    function testHolderJustBeforeTwoAmShares() public {
+        activate();
+        buyEth(ALICE, 0);
+        game.depositReward(1000e18);
+        vm.warp(game.nextDrop() - 1);
+        buyEth(BOB, 7); // standard: same weight
+        vm.warp(game.nextDrop());
+        near(game.earned(ALICE), 500e18, 1e6);
+        near(game.earned(BOB), 500e18, 1e6);
+    }
+
+    function testSellerKeepsDroppedRewards() public {
+        activate();
+        buyEth(ALICE, 0);
+        game.depositReward(1000e18);
+        vm.warp(game.nextDrop() + 1 hours);
+        buyEth(BOB, 0);
+        near(game.earned(ALICE), 1000e18, 1e6);
+        eq(game.earned(BOB), 0);
+        uint256 beforeBal = token.balanceOf(ALICE);
+        vm.prank(ALICE);
+        game.claimRewards();
+        near(token.balanceOf(ALICE) - beforeBal, 1000e18, 1e6);
+    }
+
+    function testDepositAfterDueDropWaitsForTheNext() public {
+        activate();
+        buyEth(ALICE, 0);
+        game.depositReward(1000e18);
+        vm.warp(game.nextDrop() + 1);
+        game.depositReward(500e18);
+        near(game.earned(ALICE), 1000e18, 1e6);
+        eq(game.rewardPot(), 500e18);
+        vm.warp(game.nextDrop());
+        near(game.earned(ALICE), 1500e18, 1e6);
+        require(game.earned(ALICE) <= 1500e18, "overpaid");
+    }
+
+    function testMissedDaysPayThePotOnce() public {
+        activate();
+        buyEth(ALICE, 0);
+        game.depositReward(1000e18);
+        vm.warp(game.nextDrop() + 5 days);
+        near(game.earned(ALICE), 1000e18, 1e6);
+        game.processDrop();
+        game.processDrop();
+        near(game.earned(ALICE), 1000e18, 1e6);
+        eq(game.rewardPot(), 0);
+        require(game.nextDrop() > vm.getBlockTimestamp() && game.nextDrop() % 1 days == 2 hours, "rolled");
+    }
+
+    function testPotWithNoHoldersWaits() public {
         game.depositReward(1000e18);
         vm.warp(game.activationTime() + 10 days);
         buyEth(ALICE, 0);
-        eq(game.earned(ALICE), 0);
-        vm.warp(vm.getBlockTimestamp() + 1 days);
+        eq(game.earned(ALICE), 0); // not handed to the first buyer immediately
+        vm.warp(game.nextDrop());
         near(game.earned(ALICE), 1000e18, 1e6);
-    }
-
-    function testSecondDepositRespreadsRemainder() public {
-        activate();
-        buyEth(ALICE, 0);
-        game.depositReward(1000e18);
-        vm.warp(vm.getBlockTimestamp() + 12 hours);
-        game.depositReward(500e18);
-        vm.warp(vm.getBlockTimestamp() + 1 days);
-        near(game.earned(ALICE), 1500e18, 1e6);
-        require(game.earned(ALICE) <= 1500e18, "overpaid");
     }
 
     function testTradingNeverPaysMoreThanDepositedAndStaysSolvent() public {

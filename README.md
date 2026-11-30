@@ -82,7 +82,7 @@ js/
     effects.js             Nav background on scroll, reveal-on-scroll
   pages/
     site/                  layout (nav + footer), home, docs, notFound
-    app/                   shell, shared, sale, outpost, admin, adminParts, ponsAdmin, ponsNote, profile, competition, overview, map, sectors,
+    app/                   shell, shared, sale, outpost, admin, calculator, adminParts, ponsAdmin, ponsNote, profile, competition, overview, map, sectors,
                            leaderboard, portfolio, activity
 ```
 

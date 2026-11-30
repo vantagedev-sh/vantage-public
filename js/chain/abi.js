@@ -16,7 +16,7 @@ export const SEL = {
   rewarder: "dcc3e06e", setRewarder: "3a6462e4", holderBps: "5aaf8d3a", holderEth: "d5866714", creatorEth: "86bd32d2",
   totalEthReceived: "a9a18dda", totalEthSpent: "92d3b886", totalRewarded: "aed29d07", creator: "02d05d3f", operator: "570ca735",
   escrow: "e2fdcc17", buyer: "7150d8ae", setHolderBps: "8f6fbde8", collect: "e5225381", buyAndReward: "8367432a",
-  totalGameEth: "4bc6450d", withdrawCreator: "9957ad05", amountFor: "fe2e02a3", credit: "d5d44d80",
+  depositAndReward: "7a962e20", totalDirectEth: "bcb33e1a", totalGameEth: "4bc6450d", withdrawCreator: "9957ad05", amountFor: "fe2e02a3", credit: "d5d44d80",
   // price source, ERC-20 and the testnet token faucet
   setPrices: "05fefda7",
   prices: "d3419bf3", totalSupply: "18160ddd", symbol: "95d89b41", balanceOf: "70a08231", allowance: "dd62ed3e",

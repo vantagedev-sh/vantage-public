@@ -1,5 +1,6 @@
 /* Billboards, connected land, badges and the sector competition. Everything is derived from chain data. */
 import { CONFIG } from "../config.js";
+import { PAIR_WEIGHT, tierOf } from "./tiers.js";
 
 /* ── Billboards ──
    Outpost text is public input stored on-chain: anyone can write anything. The site hides the common
@@ -52,7 +53,7 @@ export function holders(territories) {
       while (todo.length) { const id = todo.pop(); size++; for (const n of neighborsOf(id)) if (mine.has(n) && !seen.has(n)) { seen.add(n); todo.push(n); } }
       h.largest = Math.max(h.largest, size);
     }
-    h.weight = h.ids.length * 100 + h.pairs * 20;
+    h.weight = h.ids.reduce((n, id) => n + tierOf(id).weight, 0) + h.pairs * PAIR_WEIGHT;
   }
   return map;
 }

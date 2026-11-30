@@ -10,6 +10,8 @@ import { finder } from "../../ui/finder.js";
 import { outpostCard } from "../app/outpost.js";
 import { billboard, billboards } from "../../data/social.js";
 import { competition } from "../app/competition.js";
+import { dropSection } from "./drop.js";
+import { tierOf } from "../../data/tiers.js";
 import { purchasePanel } from "../app/map.js";
 import { inPresale, saleBanner } from "../app/sale.js";
 
@@ -31,6 +33,7 @@ function ticker() {
   const sn = S.snap; if (!sn) return "";
   const items = [];
   items.push(sn.source === "live" ? `Live on <b>${NET.name}</b>` : `<b>Sample data</b> · illustrative only`);
+  if (sn.state) items.push(`Reward drop daily at <b>02:00 UTC</b> · after the presale`);
   if (sn.state) items.push(inPresale(sn) ? `Presale open · <b>${fmtUsd(sn.state.claimPriceUsd)}</b> per territory` : `Open market · level <b>${sn.state.level}</b>`);
   if (sn.source === "live") S.events.slice(0, 8).forEach(e => { const s = sn.sectors[e.sectorId]; items.push(`<b>${label(s.code, e.territoryId - s.first)}</b> ${e.previousOwner ? "taken over" : "claimed"} · ${fmtUsd(e.priceUsd)}${e.ts ? " · " + ago(e.ts) : ""}`); });
   sn.sectors.forEach(s => { const n = sn.territories.filter(t => t.sectorId === s.id && t.owned).length; items.push(`${esc(s.name)} <b>${n}/${s.count}</b> owned`); });
@@ -50,7 +53,7 @@ function inspector() {
   }
   const s = sn.sectors[t.sectorId], next = t.priceUsd * BigInt(10000 + sn.stepBps) / 10000n;
   return `<div class="fade"><div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start"><div><div class="label">${esc(s.name)}</div><div class="mono" style="margin-top:4px;font-size:26px;letter-spacing:-.02em">${label(s.code, t.index)}</div></div><button class="btn btn-ghost btn-sm" style="padding:0 8px" data-act="clearhome" aria-label="Clear selection">&times;</button></div>
-  <dl class="meta mono" style="margin-top:14px;font-size:12px"><div><dt>Status</dt><dd class="${t.owned ? "muted" : "lime"}">${t.owned ? "Owned" : "Available"}</dd></div><div><dt>Owner</dt><dd>${!t.owned ? "None" : t.owner ? player(t.owner) : "Sample owner"}</dd></div><div><dt>${t.owned ? "Takeover price" : "Price"}</dt><dd>${fmtUsd(t.priceUsd)}</dd></div><div><dt>In ETH</dt><dd class="muted">≈ ${fmtEth(t.price, 6)} ETH</dd></div><div><dt>Next price</dt><dd class="muted">${fmtUsd(next)}</dd></div><div><dt>Acquisitions</dt><dd class="muted">${t.count}</dd></div></dl>
+  <dl class="meta mono" style="margin-top:14px;font-size:12px"><div><dt>Status</dt><dd class="${t.owned ? "muted" : "lime"}">${t.owned ? "Owned" : "Available"}</dd></div><div><dt>Tier</dt><dd><span class="tier-tag ${tierOf(t.id).key}">${tierOf(t.id).name}</span> ${tierOf(t.id).weight / 100}×</dd></div><div><dt>Owner</dt><dd>${!t.owned ? "None" : t.owner ? player(t.owner) : "Sample owner"}</dd></div><div><dt>${t.owned ? "Takeover price" : "Price"}</dt><dd>${fmtUsd(t.priceUsd)}</dd></div><div><dt>In ETH</dt><dd class="muted">≈ ${fmtEth(t.price, 6)} ETH</dd></div><div><dt>Next price</dt><dd class="muted">${fmtUsd(next)}</dd></div><div><dt>Acquisitions</dt><dd class="muted">${t.count}</dd></div></dl>
   ${billboard(t) && !billboard(t).hidden ? `<div style="margin-top:14px">${outpostCard(billboard(t))}</div>` : ""}
   <div style="margin-top:18px">${purchasePanel(t)}</div>
   <a class="btn btn-ghost btn-sm w-full" style="margin-top:12px" href="#/app/map?t=${t.id}">Open in Market Map</a></div>`;
@@ -59,7 +62,7 @@ function inspector() {
 export function homePage() {
   const P = [["01", "Explore", "Discover markets and sectors through an interactive territory cube.", "a000a000a"], ["02", "Acquire", "Compete for available territories through on-chain transactions.", "0000b0000"], ["03", "Build", "Develop your portfolio and establish your position in the market.", "aa0ab0000"]];
   const glyph = g => `<span class="glyph">${[...g].map(c => `<i class="${c === "a" ? "a" : c === "b" ? "b" : ""}"></i>`).join("")}</span>`;
-  const STEPS = [["Connect your wallet", "Use any EVM wallet on Robinhood Chain. VANTAGE never holds your keys."], ["Explore available territories", "Spin the cube: one face per sector. Lit tiles are owned, dark tiles are open."], ["Select a territory", "Inspect owner, price and the price after the next acquisition."], ["Confirm your transaction", "Review the exact amount and fees, then sign. A maximum price protects you if it moves."], ["Build your portfolio", "Track holdings, cost basis and rewards. If someone takes over your territory, your proceeds are credited for you to withdraw."]];
+  const STEPS = [["Connect your wallet", "Use any EVM wallet on Robinhood Chain. VANTAGE never holds your keys."], ["Explore available territories", "Spin the cube: one face per sector. Lit tiles are owned, dark tiles are open."], ["Select a territory", "Inspect owner, price and the price after the next acquisition."], ["Confirm your transaction", "Review the exact amount and fees, then sign. A maximum price protects you if it moves."], ["Build your portfolio", "Hold land at 02:00 UTC to share each day's reward drop, when there is one. If someone takes over your territory, your proceeds are credited for you to withdraw."]];
   const filter = (v, l) => `<button class="${S.cubeFilter === v ? "on" : ""}" data-act="cubefilter" data-value="${v}" aria-pressed="${S.cubeFilter === v}">${l}</button>`;
   return `<main class="tech">
   <section class="hero"><div class="hero-fx" aria-hidden="true"><span class="glow g1"></span><span class="glow g2"></span><span class="horizon"></span><span class="scan"></span></div><div class="wrap g">
@@ -73,6 +76,7 @@ export function homePage() {
     <div class="hud reveal" data-home="hero" data-tiphost><div class="hud-bar"><span>vantage://territory-cube</span>${source()}</div>${cubeOrWait("hero", {})}${S.snap ? cubeControls(S.snap, "hero") : ""}${hudStats()}</div>
   </div></section>
   ${ticker()}
+  ${dropSection()}
 
   <section class="sec" id="markets"><div class="wrap in">
     <div class="reveal"><p class="label">Territory console</p><h2 class="h2" style="max-width:640px">Four sectors on one cube. See what's owned. Claim what isn't.</h2></div>

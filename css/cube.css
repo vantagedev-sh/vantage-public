@@ -71,3 +71,13 @@ button.tile:hover,button.tile:focus-visible{transform:translateY(-4px) scale(1.1
 .show-highlight .cube .tile:not(.hl){opacity:.14}
 .tip>div .tip-bb{display:grid;margin-top:4px;padding-top:4px;border-top:1px solid var(--line);max-width:220px;white-space:normal;overflow-wrap:anywhere;color:var(--fg)}
 .tip-bb span{color:var(--fg-muted)}
+
+/* Tiers: an inner frame, so it stays visible whatever the tile's ownership colour. */
+.cube .tile.tier-prime::after,.cube .tile.tier-core::after{content:"";position:absolute;left:0;top:0;width:auto;height:auto;margin:0;inset:2px;border:1px solid rgba(183,156,255,.95);border-radius:2px;background:none}
+.cube .tile.tier-core::after{border:2px solid #FFC24B;box-shadow:0 0 6px rgba(255,194,75,.65),inset 0 0 6px rgba(255,194,75,.35)}
+.cube .tile.me.tier-prime::after{border-color:#4B2FA0}.cube .tile.me.tier-core::after{border-color:#7A4E00}
+.sectors .tile.tier-prime{outline:1px solid rgba(183,156,255,.55);outline-offset:-3px}
+.sectors .tile.tier-core{outline:2px solid rgba(255,194,75,.9);outline-offset:-4px}
+.cube-legend .k-prime{border:1.5px solid #B79CFF}.cube-legend .k-core{border:2px solid #FFC24B}
+.tier-tag{display:inline-block;padding:1px 8px;border-radius:4px;border:1px solid var(--line-strong);font:11px var(--mono);text-transform:uppercase;letter-spacing:.06em}
+.tier-tag.prime{border-color:#B79CFF;color:#CDBBFF}.tier-tag.core{border-color:#FFC24B;color:#FFD27A;box-shadow:0 0 12px -3px rgba(255,194,75,.8)}

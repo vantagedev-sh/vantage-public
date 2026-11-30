@@ -26,6 +26,7 @@ contract PonsRewardRouter {
     uint256 public creatorEth; // waiting for the creator to withdraw
     uint256 public totalEthReceived; // Pons fees (and any other plain transfers)
     uint256 public totalGameEth; // the holders' share of ETH takeovers
+    uint256 public totalDirectEth; // deposited by the operator purely for holders
     uint256 public totalEthSpent;
     uint256 public totalRewarded;
     uint256 private _lock = 1;
@@ -80,7 +81,12 @@ contract PonsRewardRouter {
 
     /// @notice Splits any ETH that has arrived since the last split.
     function sync() public {
-        uint256 fresh = address(this).balance - holderEth - creatorEth;
+        _sync(0);
+    }
+
+    /// @dev `reserved` is ETH in this call that is already spoken for and must not be split.
+    function _sync(uint256 reserved) private {
+        uint256 fresh = address(this).balance - reserved - holderEth - creatorEth;
         if (fresh == 0) return;
         uint256 toHolders = fresh * holderBps / BPS;
         holderEth += toHolders;
@@ -95,12 +101,26 @@ contract PonsRewardRouter {
         sync();
     }
 
-    /// @notice Spends holders' ETH on VANTAGE and deposits all of it as rewards.
+    /// @notice Spends holders' ETH on VANTAGE and adds all of it to the next reward drop.
     function buyAndReward(uint256 ethAmount, uint256 minTokens) external nonReentrant {
         if (msg.sender != operator) revert NotAllowed();
         sync();
         if (ethAmount == 0 || ethAmount > holderEth || minTokens == 0) revert BadAmount();
         holderEth -= ethAmount;
+        _swapAndDeposit(ethAmount, minTokens);
+    }
+
+    /// @notice Deposits fresh ETH purely for holders. Exactly the ETH sent is spent: none of it is
+    ///         split with the creator, and fees or holder ETH already here are left untouched.
+    function depositAndReward(uint256 minTokens) external payable nonReentrant {
+        if (msg.sender != operator) revert NotAllowed();
+        if (msg.value == 0 || minTokens == 0) revert BadAmount();
+        _sync(msg.value);
+        totalDirectEth += msg.value;
+        _swapAndDeposit(msg.value, minTokens);
+    }
+
+    function _swapAndDeposit(uint256 ethAmount, uint256 minTokens) private {
         uint256 ethBefore = address(this).balance;
         uint256 tokensBefore = token.balanceOf(address(this));
         buyer.buy{value: ethAmount}(minTokens, address(this));

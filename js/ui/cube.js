@@ -4,6 +4,7 @@ import { eq, esc, fmtEth, fmtUsd, label } from "../lib/format.js";
 import { S } from "../state.js";
 import { shade, tint } from "./grid.js";
 import { billboard, billboards } from "../data/social.js";
+import { tierOf } from "../data/tiers.js";
 
 const PERSPECTIVE = 1400, TILT = -16, TURN = -20, SPIN = 7; // degrees, degrees, degrees per second
 const cubes = new Map();
@@ -24,11 +25,11 @@ export function toggleSpin(id) { const c = stateOf(id); c.spin = !c.spin; c.goal
 
 function tile(s, t, selected, highlight) {
   const b = billboard(t), initial = b?.name ? Array.from(b.name)[0] : "";
-  const cls = "tile " + shade(t) + (t.owned ? " own" : "") + (t.id === selected ? " sel" : "") + (b && (b.name || b.message) ? " bb" : "") + (highlight && eq(t.owner, highlight) ? " hl" : "");
+  const cls = "tile " + shade(t) + (t.owned ? " own" : "") + (t.id === selected ? " sel" : "") + (b && (b.name || b.message) ? " bb" : "") + (highlight && eq(t.owner, highlight) ? " hl" : "") + " tier-" + tierOf(t.id).key;
   const status = !t.owned ? "available" : eq(t.owner, S.account) ? "owned by you" : "owned";
   const price = t.priceUsd !== undefined ? fmtUsd(t.priceUsd) : fmtEth(t.price) + " ETH";
   const tabbable = selected !== null && Math.floor(selected / s.count) === s.id ? t.id === selected : t.index === 0;
-  return `<span class="cell"><button class="hit" data-tile="${t.id}" data-idx="${t.index}" data-cols="8" tabindex="${tabbable ? 0 : -1}" aria-label="${label(s.code, t.index)}, ${status}, ${price}" aria-pressed="${t.id === selected}"></button><i class="${cls}" ${tint(t)}>${esc(initial)}</i></span>`;
+  return `<span class="cell"><button class="hit" data-tile="${t.id}" data-idx="${t.index}" data-cols="8" tabindex="${tabbable ? 0 : -1}" aria-label="${label(s.code, t.index)}, ${tierOf(t.id).name}, ${status}, ${price}" aria-pressed="${t.id === selected}"></button><i class="${cls}" ${tint(t)}>${esc(initial)}</i></span>`;
 }
 
 const ROTATE = 4000;
@@ -70,7 +71,7 @@ export function cubeControls(snap, id) {
   return `<div class="cube-ctl" role="toolbar" aria-label="Cube controls">${snap.sectors.slice(0, 4).map(s => `<button data-act="cubeface" data-cube-id="${id}" data-face="${s.id}" title="Show ${esc(s.name)}">${s.code}</button>`).join("")}<button data-act="cubespin" data-cube-id="${id}" aria-pressed="${c.spin}">${c.spin ? "Stop spin" : "Spin"}</button></div>`;
 }
 
-export const cubeLegend = (mine) => `<ul class="legend cube-legend"><li><i class="k-av"></i>Available</li><li><i class="k-own"></i>Owned</li><li><i class="k-hot"></i>Contested</li>${mine ? '<li><i class="k-me"></i>Yours</li>' : ""}</ul>`;
+export const cubeLegend = (mine) => `<ul class="legend cube-legend"><li><i class="k-av"></i>Available</li><li><i class="k-own"></i>Owned</li><li><i class="k-hot"></i>Contested</li>${mine ? '<li><i class="k-me"></i>Yours</li>' : ""}<li><i class="k-prime"></i>Prime 2×</li><li><i class="k-core"></i>Core 3×</li></ul>`;
 
 /* ── Animation and pointer control ── */
 function paint(el, c) {

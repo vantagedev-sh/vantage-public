@@ -20,5 +20,5 @@ export function competition() {
     <ol>${x.players.slice(0, 3).map((p, n) => `<li><span class="subtle">${n + 1}</span><span class="who">${player(p.account)}</span><span class="mono tab">${p.weight}</span></li>`).join("") || '<li class="subtle">No players yet. Claim the first spot.</li>'}</ol></article>`).join("");
   return `<div class="race-head"><span>This week ends in ${countdown(weekStart(now) + 7 * 86400 - now)}</span><span class="faint">Resets Mondays, 00:00 UTC</span></div>
   <div class="races">${cards}</div>
-  <p class="faint" style="margin-top:12px;font-size:11.5px">Ranked by moves this week, then control. A move is a claim or takeover, counted once per wallet per territory each week. Control adds 100 for each held territory and 20 for each touching pair with the same owner. This is a ranking for recognition only: there are no prizes, and one person using several wallets can influence it.</p>`;
+  <p class="faint" style="margin-top:12px;font-size:11.5px">Ranked by moves this week, then control. A move is a claim or takeover, counted once per wallet per territory each week. Control is reward weight: 100 per Standard, 200 per Prime and 300 per Core territory, plus 20 for each touching pair with the same owner. This is a ranking for recognition only: there are no prizes, and one person using several wallets can influence it.</p>`;
 }

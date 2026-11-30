@@ -99,3 +99,9 @@ dl.meta>div{display:flex;justify-content:space-between;gap:16px;font-size:12.5px
 .bdg{display:flex;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line-strong);border-radius:8px;background:var(--ink-850)}
 .bdg i{font-style:normal;font-size:20px;color:#6EE7FF;width:26px;text-align:center}.bdg b{display:block;font-size:13px;font-weight:500}.bdg span{display:block;font-size:11.5px;color:var(--fg-subtle);line-height:1.4}
 .bdg-founder{border-color:rgba(232,180,76,.55);background:rgba(232,180,76,.08)}.bdg-founder i{color:var(--warn)}
+.admin-grid .span-all{grid-column:1/-1}
+.calc-in{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px}
+/* Grid children must be allowed to shrink, or a wide table pushes inputs off a phone screen. */
+.admin-grid>*{min-width:0}
+.op-form{grid-template-columns:minmax(0,1fr)}
+.op-form>*{min-width:0}

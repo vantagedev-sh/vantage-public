@@ -8,6 +8,7 @@ import { player } from "../../ui/badges.js";
 import { grid } from "../../ui/grid.js";
 import { cube, cubeControls, cubeLegend } from "../../ui/cube.js";
 import { finder } from "../../ui/finder.js";
+import { tierOf } from "../../data/tiers.js";
 import { snapOrLoading } from "./shared.js";
 import { blockedReason, saleBanner } from "./sale.js";
 import { outpostSection } from "./outpost.js";
@@ -56,7 +57,7 @@ function detailPanel(t) {
   <div style="display:flex;gap:8px;align-items:center"><span class="badge ${!t.owned || mine ? "b-lime" : ""}">${!t.owned ? "Available" : mine ? "Yours" : "Owned"}</span><button class="btn btn-ghost btn-sm" style="padding:0 8px" data-act="clearsel" aria-label="Close details">&times;</button></div></div>
   <div class="dp-b">
     <div class="cells"><div><div class="label">${t.owned ? "Takeover price" : "Price"}</div><div class="v lime">${fmtUsd(t.priceUsd)}</div></div><div><div class="label">After next acquisition</div><div class="v">${fmtUsd(nextUsd(sn, t))}</div></div><div><div class="label">Acquisitions</div><div class="v">${t.count}</div></div><div><div class="label">Price step</div><div class="v">+${bps(sn.stepBps)}</div></div></div>
-    <dl class="meta"><div><dt>In ETH</dt><dd class="mono muted">≈ ${fmtEth(t.price, 6)} ETH</dd></div><div><dt>Owner</dt><dd>${!t.owned ? '<span class="subtle">None</span>' : t.owner ? player(t.owner) : '<span class="subtle">Sample owner</span>'}</dd></div><div><dt>Sector</dt><dd class="muted">${esc(s?.name || "")} <span class="mono subtle">· ${s?.code}</span></dd></div><div><dt>Territory ID</dt><dd class="mono muted">#${t.id}</dd></div>${t.last ? `<div><dt>Last acquired</dt><dd class="muted">${ago(t.last)}</dd></div>` : ""}${t.owned ? `<div><dt>Seller receives</dt><dd class="mono muted">${bps(10000 - sn.feeBps)} of price</dd></div>` : ""}</dl>
+    <dl class="meta"><div><dt>Tier</dt><dd><span class="tier-tag ${tierOf(t.id).key}">${tierOf(t.id).name}</span> <span class="mono subtle">${tierOf(t.id).weight} weight</span></dd></div><div><dt>In ETH</dt><dd class="mono muted">≈ ${fmtEth(t.price, 6)} ETH</dd></div><div><dt>Owner</dt><dd>${!t.owned ? '<span class="subtle">None</span>' : t.owner ? player(t.owner) : '<span class="subtle">Sample owner</span>'}</dd></div><div><dt>Sector</dt><dd class="muted">${esc(s?.name || "")} <span class="mono subtle">· ${s?.code}</span></dd></div><div><dt>Territory ID</dt><dd class="mono muted">#${t.id}</dd></div>${t.last ? `<div><dt>Last acquired</dt><dd class="muted">${ago(t.last)}</dd></div>` : ""}${t.owned ? `<div><dt>Seller receives</dt><dd class="mono muted">${bps(10000 - sn.feeBps)} of price</dd></div>` : ""}</dl>
     <div>${acquireFlow(t, lbl, blockedReason(sn, t), mine)}</div>
     ${outpostSection(t)}
     <section><h3 class="label" style="margin-bottom:10px">Transaction history</h3>${preview ? '<p class="subtle" style="font-size:12.5px">History appears once the contract is live.</p>' : S.evLoading ? '<p class="subtle" style="font-size:12.5px">Loading on-chain history…</p>' : !hist.length ? '<p class="subtle" style="font-size:12.5px">No acquisitions recorded on-chain yet.</p>' :

@@ -4,7 +4,7 @@ import { S } from "./state.js";
 import { refresh, refreshAccount } from "./data/sync.js";
 import { connect, disconnect, ensureChain } from "./wallet/wallet.js";
 import { txError } from "./wallet/errors.js";
-import { cancelFlow, checkpoint, confirmAcquire, depositRewards, faucet, prepareAcquire, saveOutpost, setPaused, setTestPrices, transferOwnership, withdraw, flushHolderEth, buyRewards, collectFees, setHolderShare, setRewarder, simulateFees, withdrawCreatorShare } from "./wallet/transactions.js";
+import { cancelFlow, checkpoint, confirmAcquire, depositRewards, faucet, prepareAcquire, saveOutpost, setPaused, setTestPrices, transferOwnership, withdraw, flushHolderEth, buyRewards, collectFees, setHolderShare, setRewarder, simulateFees, withdrawCreatorShare, depositEthRewards, quoteDeposit } from "./wallet/transactions.js";
 import { toast } from "./ui/toast.js";
 import { go, route } from "./router.js";
 import { render } from "./render.js";
@@ -12,6 +12,8 @@ import { showFace, toggleSpin } from "./ui/cube.js";
 import { closeDialog, confirmDialog, dialogOpen } from "./ui/dialog.js";
 import { codeOf, findTerritory, randomOpen } from "./ui/finder.js";
 import { billboard } from "./data/social.js";
+import { onCalcInput } from "./pages/app/calculator.js";
+import { tierOf } from "./data/tiers.js";
 import { activityCsv } from "./data/admin.js";
 import { CONTRACT } from "./config.js";
 import { rpc } from "./chain/rpc.js";
@@ -73,6 +75,15 @@ async function askSetRewarder() {
   const ok = await confirmDialog({ title: "Approve this reward contract?", confirmText: "Approve permanently", requireText: target.slice(-6), danger: true,
     body: `<p class="modal-addr">${esc(target)}</p><p>This is permanent. The holders' share of every ETH takeover will go to this contract, and the game can never be pointed anywhere else.</p>` });
   if (ok && S.account === account) setRewarder();
+}
+async function askDirectDeposit(text) {
+  const r = S.snap.router;
+  if (!r || r.operator !== S.account) return false;
+  const account = S.account, q = await quoteDeposit(text);
+  if (!q) return false;
+  const ok = await confirmDialog({ title: "Deposit ETH as rewards?", confirmText: "Deposit " + fmtEth(q.value, 6) + " ETH",
+    body: `<p class="modal-addr">${fmtEth(q.value, 6)} ETH + network gas</p><p>Only this amount is spent. All of it buys about <b>${fmtEth(q.tokens, 2)} ${esc(S.snap.symbol)}</b> (at least ${fmtEth(q.min, 2)}) for territory owners at the next 02:00 UTC drop.</p><p>None of it comes back to you, and it can't be undone. Check that your wallet shows the same ETH amount.</p>` });
+  return ok && S.account === account ? depositEthRewards(q) : false;
 }
 /* Selecting on the landing page opens the buying console without leaving the page. */
 function selectOnHome(id, fromHero) {
@@ -138,6 +149,10 @@ document.addEventListener("click", e => {
   else if (a === "flush") flushHolderEth();
   else if (a === "copylink") navigator.clipboard?.writeText(location.href).then(() => toast("success", "Profile link copied", "", 2500), () => toast("error", "Couldn't copy", "Copy the address from your browser's address bar."));
   else if (a === "copy") navigator.clipboard?.writeText(el.dataset.text).then(() => toast("success", "Address copied", "", 2500), () => toast("error", "Couldn't copy", "Select the address and copy it yourself."));
+  else if (a === "randomtier") {
+    const open = S.snap.territories.filter(t => !t.owned && tierOf(t.id).key === el.dataset.tier && t.id !== S.homeSel);
+    if (open.length) { selectOnHome(open[Math.floor(Math.random() * open.length)].id, true); }
+  }
   else if (a === "random") {
     const where = el.dataset.where, id = randomOpen(where === "home" ? S.homeSel : S.selected);
     if (id === null) toast("info", "Nothing open", "Every territory has an owner.");
@@ -159,7 +174,8 @@ const ADMIN = {
   transfer: d => askTransfer(d.newOwner),
   share: d => askShare(d.share),
   buy: d => buyRewards(d.buyEth, d.buyMin),
-  simulate: d => simulateFees(d.simEth)
+  simulate: d => simulateFees(d.simEth),
+  direct: d => askDirectDeposit(d.calcEth)
 };
 document.addEventListener("submit", e => {
   const form = e.target.closest("[data-finder]"); if (!form) return;
@@ -174,7 +190,10 @@ document.addEventListener("submit", async e => {
   const d = Object.fromEntries(new FormData(form));
   if (await ADMIN[form.dataset.admin]?.(d)) { for (const k in d) delete S.drafts[k]; render(); }
 });
-document.addEventListener("input", e => { if (e.target.closest?.("[data-admin]")) S.drafts[e.target.name] = e.target.value; });
+document.addEventListener("input", e => {
+  if (e.target.dataset?.calc) onCalcInput(e.target);
+  else if (e.target.closest?.("[data-admin]")) S.drafts[e.target.name] = e.target.value;
+});
 // Keep unsaved outpost text across the periodic re-render.
 document.addEventListener("input", e => {
   const form = e.target.closest?.("[data-outpost]"); if (form) S.drafts[form.dataset.outpost] = Object.fromEntries(new FormData(form));
@@ -202,7 +221,7 @@ document.addEventListener("mouseover", e => {
   const tr = S.snap.territories[+t.dataset.tile], s = S.snap.sectors[tr.sectorId], cr = c.getBoundingClientRect(), r = t.getBoundingClientRect();
   const tip = document.createElement("div"); tip.className = "tip";
   tip.style.left = (r.left - cr.left + r.width / 2) + "px"; tip.style.top = (r.top - cr.top) + "px";
-  tip.innerHTML = `<div><span>${label(s.code, tr.index)}</span><span class="faint"> / </span><span class="${tr.owned ? "muted" : "lime"}">${tr.owned ? "Owned" : "Available"}</span><div class="subtle">${tr.priceUsd !== undefined ? fmtUsd(tr.priceUsd) + " · " : ""}${fmtEth(tr.price)} ETH</div>${tipBoard(tr)}</div>`;
+  tip.innerHTML = `<div><span>${label(s.code, tr.index)}</span><span class="faint"> / </span><span class="${tr.owned ? "muted" : "lime"}">${tr.owned ? "Owned" : "Available"}</span><div class="subtle">${tierOf(tr.id).name} · ${tierOf(tr.id).weight / 100}× weight</div><div class="subtle">${tr.priceUsd !== undefined ? fmtUsd(tr.priceUsd) + " · " : ""}${fmtEth(tr.price)} ETH</div>${tipBoard(tr)}</div>`;
   c.appendChild(tip);
 });
 

@@ -56,3 +56,16 @@
 
 @media (max-width:1023px){.console{grid-template-columns:1fr}.console .inspect{border-left:0;border-top:1px solid rgba(110,231,255,.14)}}
 @media (max-width:767px){.console .viewer .cube-stage{--s:min(300px,64vw)}.hud-stats dd{font-size:14px}.tech .hero .g{padding-bottom:48px}}
+
+/* Daily drop */
+.drop-clock{display:grid;grid-template-columns:1fr 1fr}
+.drop-clock>div{padding:24px;min-width:0}.drop-clock>div+div{border-left:1px solid rgba(110,231,255,.14)}
+.drop-clock .big{margin:8px 0 4px;font:500 34px var(--mono);overflow-wrap:anywhere}.drop-clock .big .countdown{white-space:normal}
+.drop-clock .subtle{font-size:12px}
+.tier-cards{margin-top:20px;display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.tier-card{border:1px solid var(--line);border-radius:10px;padding:20px;background:var(--ink-900);display:grid;gap:8px;justify-items:start;transition:transform .2s var(--ease),box-shadow .2s}
+.tier-card:hover{transform:translateY(-4px)}
+.tier-card b{font:500 40px var(--mono);line-height:1.1}.tier-card p{font-size:12.5px;color:var(--fg-muted)}
+.tier-card.core{border-color:rgba(255,194,75,.6);box-shadow:0 0 34px -14px rgba(255,194,75,.65)}.tier-card.core b{color:#FFD27A}
+.tier-card.prime{border-color:rgba(183,156,255,.5)}.tier-card.prime b{color:#CDBBFF}
+@media (max-width:767px){.drop-clock,.tier-cards{grid-template-columns:1fr}.drop-clock>div+div{border-left:0;border-top:1px solid rgba(110,231,255,.14)}.drop-clock .big{font-size:26px}}

@@ -32,10 +32,10 @@ export function saleBanner(sn) {
   if (st.now < st.startTime) { title = "Sale not started"; body = "Opens in " + countdown(st.startTime - st.now) + " (" + when(st.startTime) + ")."; }
   else if (inPresale(sn)) {
     title = "Presale";
-    body = `Unclaimed territories cost ${fmtUsd(st.claimPriceUsd)}, up to ${PRESALE_LIMIT} per wallet. Takeovers and rewards begin in ${countdown(st.activationTime - st.now)} (${when(st.activationTime)}).${S.account && S.acct ? ` You've used ${S.acct.presaleClaims} of ${PRESALE_LIMIT}.` : ""}`;
+    body = `Unclaimed territories cost ${fmtUsd(st.claimPriceUsd)}, up to ${PRESALE_LIMIT} per wallet. Takeovers open in ${countdown(st.activationTime - st.now)} (${when(st.activationTime)}). The first reward drop is ${when(st.nextDrop)} (02:00 UTC).${S.account && S.acct ? ` You've used ${S.acct.presaleClaims} of ${PRESALE_LIMIT}.` : ""}`;
   } else {
     title = "Open market · level " + st.level + " of 3";
-    body = `Unclaimed territories cost ${fmtUsd(st.claimPriceUsd)}. Owned territories can be taken over at their current price.`;
+    body = `Unclaimed territories cost ${fmtUsd(st.claimPriceUsd)}. Owned territories can be taken over at their current price. Next reward drop (02:00 UTC) in ${countdown(st.nextDrop - st.now)}.`;
     if (st.candidateLevel > 0) {
       const wait = st.candidateSince + LEVEL_HOLD - st.now;
       body += ` Level ${st.candidateLevel} (${fmtUsd(LEVEL_PRICES[st.candidateLevel])}) is pending. ${wait > 0 ? "It can be confirmed in " + duration(wait) + "." : "It's ready: the next purchase or market-cap check confirms it if the market cap still qualifies."}`;

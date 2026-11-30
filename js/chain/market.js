@@ -3,6 +3,7 @@ import { CONTRACT, DEPLOY_BLOCK, ROUTER } from "../config.js";
 import { SEL, TOPIC_ACQUIRED } from "./abi.js";
 import { SECTOR_META, SECTOR_SIZE } from "../data/sectors.js";
 import { usdToWei } from "../lib/format.js";
+import { dropAfter } from "../data/tiers.js";
 import { W, call, callAt, pad, padAddr, rpc, text, wAddr, words } from "./rpc.js";
 
 const TOTAL = SECTOR_META.length * SECTOR_SIZE;
@@ -35,9 +36,14 @@ export async function readMarket() {
   const now = Number(BigInt(block.timestamp));
   const state = {
     startTime: Number(s[0]), activationTime: Number(s[1]), level: Number(s[2]), candidateLevel: Number(s[3]), candidateSince: Number(s[4]),
-    claimPriceUsd: s[5], totalWeight: s[6], rewardRate: s[7], periodFinish: Number(s[8]), pendingHolderEth: s[9], now
+    claimPriceUsd: s[5], totalWeight: s[6], rewardPot: s[7], nextDrop: Number(s[8]), pendingHolderEth: s[9], now
   };
   const w = words(list), ow = words(outs), n = Number(W(w[1]));
+  // A drop that is due has already been earned, even if no transaction has recorded it yet.
+  if (now >= state.nextDrop) {
+    if (state.totalWeight > 0n) state.rewardPot = 0n;
+    state.nextDrop = dropAfter(now);
+  }
   const territories = [];
   for (let id = 0; id < n; id++) {
     const b = 2 + id * 4, owner = wAddr(w[b]), owned = !isZero(owner), priceUsd = W(w[b + 1]), o = 2 + id * 5;
@@ -70,7 +76,7 @@ async function readRouter() {
   const [bps, holderEth, creatorEth, totalReceived, totalSpent, totalRewarded] = await Promise.all(
     [SEL.holderBps, SEL.holderEth, SEL.creatorEth, SEL.totalEthReceived, SEL.totalEthSpent, SEL.totalRewarded].map(s => num(ROUTER, s)));
   const [creator, operator, escrow, buyer, rewarder] = await Promise.all([adr(ROUTER, SEL.creator), adr(ROUTER, SEL.operator), adr(ROUTER, SEL.escrow), adr(ROUTER, SEL.buyer), adr(CONTRACT, SEL.rewarder)]);
-  const totalGame = await num(ROUTER, SEL.totalGameEth);
+  const totalGame = await num(ROUTER, SEL.totalGameEth), totalDirect = await num(ROUTER, SEL.totalDirectEth);
   const [balance, inEscrow] = await Promise.all([rpc("eth_getBalance", [ROUTER, "latest"]).then(BigInt), num(escrow, SEL.balanceOf, padAddr(ROUTER))]);
   const unsplit = balance - holderEth - creatorEth, toHolders = unsplit * bps / 10000n;
   const holderAvailable = holderEth + toHolders;
@@ -78,7 +84,7 @@ async function readRouter() {
   let quote = 0n, quoteable = true;
   try { quote = await num(buyer, SEL.amountFor, pad(holderAvailable)); } catch { quoteable = false; }
   return { address: ROUTER, holderBps: Number(bps), holderAvailable, creatorAvailable: creatorEth + unsplit - toHolders, unsplit, inEscrow,
-    totalReceived: totalReceived + unsplit, totalGame, totalSpent, totalRewarded, creator, operator, escrow, buyer, rewarder, quote, quoteable };
+    totalReceived: totalReceived + unsplit, totalGame, totalDirect, totalSpent, totalRewarded, creator, operator, escrow, buyer, rewarder, quote, quoteable };
 }
 
 /* Extra figures only the Admin page needs. */

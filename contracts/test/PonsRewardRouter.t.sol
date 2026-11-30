@@ -182,14 +182,62 @@ contract PonsRewardRouterTest {
         near(token.balanceOf(ALICE), pot * 220 / 320, 1e9);
     }
 
-    function testFeesDuringPresaleStreamOnlyAfterIt() public {
+    function testFeesDuringPresaleDropAfterIt() public {
         buyTile(ALICE, 0);
         payFees(router, 1 ether);
         vm.prank(CREATOR);
         router.buyAndReward(0.3 ether, 1);
+        vm.warp(game.activationTime());
         eq(game.earned(ALICE), 0);
-        vm.warp(game.activationTime() + 12 hours);
-        near(game.earned(ALICE), 6_000_000e18, 1e9);
+        vm.warp(game.nextDrop());
+        near(game.earned(ALICE), 12_000_000e18, 1e9);
+    }
+
+    // ───────── direct ETH deposit: only what is sent ─────────
+    function testDirectDepositSpendsExactlyWhatIsSent() public {
+        payFees(router, 1 ether); // 0.3 holders, 0.7 creator already waiting
+        vm.deal(CREATOR, 5 ether);
+        uint256 quoted = buyer.amountFor(0.05 ether); // $100 at $2,000
+        vm.prank(CREATOR);
+        router.depositAndReward{value: 0.05 ether}(quoted);
+        eq(CREATOR.balance, 4.95 ether);
+        eq(game.rewardPot(), quoted);
+        eq(router.holderEth(), 0.3 ether);
+        eq(router.creatorEth(), 0.7 ether);
+        eq(address(router).balance, 1 ether);
+        eq(router.totalDirectEth(), 0.05 ether);
+        eq(token.allowance(CREATOR, address(router)), 0);
+    }
+
+    function testDirectDepositIsNeverSplitWithCreator() public {
+        payable(address(router)).transfer(1 ether); // unsplit fees
+        vm.deal(CREATOR, 1 ether);
+        vm.prank(CREATOR);
+        router.depositAndReward{value: 0.05 ether}(1);
+        eq(router.holderEth(), 0.3 ether); // only the 1 ether of fees was split
+        eq(router.creatorEth(), 0.7 ether);
+        eq(router.totalEthReceived(), 1 ether);
+        eq(game.rewardPot(), buyer.amountFor(0.05 ether));
+    }
+
+    function testRejectedDirectDepositKeepsYourEth() public {
+        vm.deal(CREATOR, 1 ether);
+        uint256 tooMany = buyer.amountFor(0.05 ether) + 1;
+        vm.prank(CREATOR);
+        vm.expectRevert();
+        router.depositAndReward{value: 0.05 ether}(tooMany);
+        eq(CREATOR.balance, 1 ether);
+        eq(game.rewardPot(), 0);
+    }
+
+    function testDirectDepositRulesEnforced() public {
+        vm.deal(STRANGER, 1 ether);
+        vm.prank(STRANGER);
+        vm.expectRevert(Router.NotAllowed.selector);
+        router.depositAndReward{value: 1}(1);
+        vm.prank(CREATOR);
+        vm.expectRevert(Router.BadAmount.selector);
+        router.depositAndReward(1);
     }
 
     // ───────── admin-controlled share ─────────

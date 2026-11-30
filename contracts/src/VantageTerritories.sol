@@ -18,9 +18,13 @@ contract VantageTerritories {
     uint256 public constant PRICE_STEP_BPS = 2000; // +20% per acquisition
     uint256 public constant FEE_BPS = 500; // 5% of a takeover
     uint256 public constant REWARD_SHARE_BPS = 8000; // 80% of that fee
-    uint256 public constant REWARD_DURATION = 24 hours;
+    uint256 public constant DROP_PERIOD = 1 days;
+    uint256 public constant DROP_OFFSET = 2 hours; // rewards drop at 02:00 UTC
     uint256 public constant LEVEL_HOLD = 1 hours;
-    uint256 public constant BASE_WEIGHT = 100;
+    // Reward weight by position. Per sector: 4 Core tiles, 12 Prime tiles around them, 48 Standard.
+    uint256 public constant STANDARD_WEIGHT = 100;
+    uint256 public constant PRIME_WEIGHT = 200;
+    uint256 public constant CORE_WEIGHT = 300;
     uint256 public constant NEIGHBOR_WEIGHT = 10;
     uint256 private constant PRECISION = 1e18;
     uint256 private constant BPS = 10_000;
@@ -49,8 +53,8 @@ contract VantageTerritories {
         uint256 candidateSince;
         uint256 claimPriceUsd;
         uint256 totalWeight;
-        uint256 rewardRate; // token wei per second, scaled by 1e18
-        uint256 periodFinish;
+        uint256 rewardPot; // tokens waiting for the next drop
+        uint256 nextDrop; // when the pot is due
         uint256 pendingHolderEth;
         uint256 paused;
     }
@@ -90,9 +94,8 @@ contract VantageTerritories {
 
     uint256 public totalWeight;
     mapping(address => uint256) public weightOf;
-    uint256 public rewardRate;
-    uint256 public periodFinish;
-    uint256 public lastUpdate;
+    uint256 public rewardPot;
+    uint256 public nextDrop;
     uint256 public rewardPerWeight;
     mapping(address => uint256) private _paidPerWeight;
     mapping(address => uint256) private _accrued;
@@ -111,7 +114,8 @@ contract VantageTerritories {
         uint256 nextPriceUsd
     );
     event OutpostSaved(uint256 indexed territoryId, address indexed owner);
-    event RewardAdded(address indexed from, uint256 amount, uint256 periodFinish);
+    event RewardAdded(address indexed from, uint256 amount, uint256 dropTime);
+    event RewardDropped(uint256 indexed dropTime, uint256 amount, uint256 totalWeight);
     event RewardClaimed(address indexed account, uint256 amount);
     event Withdrawal(address indexed account, bool isToken, uint256 amount);
     event HolderEthForwarded(address indexed rewarder, uint256 amount);
@@ -170,9 +174,8 @@ contract VantageTerritories {
         activationTime = (startTime_ == 0 ? block.timestamp : startTime_) + presaleDuration_;
         maxPriceAge = maxPriceAge_;
         owner = msg.sender;
-        // Nothing streams before activation.
-        lastUpdate = activationTime;
-        periodFinish = activationTime;
+        // The first drop is the first 02:00 UTC after the presale.
+        nextDrop = dropAfter(activationTime);
     }
 
     // ───────────────────────── Pricing ─────────────────────────
@@ -336,6 +339,16 @@ contract VantageTerritories {
         }
     }
 
+    /// @notice A territory's own reward weight, fixed by where it sits on its sector's 8x8 board.
+    function baseWeightOf(uint256 id) public pure returns (uint256) {
+        if (id >= TERRITORY_COUNT) revert BadTerritory();
+        uint256 r = (id % SECTOR_SIZE) / ROW;
+        uint256 c = id % ROW;
+        if (r >= 3 && r <= 4 && c >= 3 && c <= 4) return CORE_WEIGHT;
+        if (r >= 2 && r <= 5 && c >= 2 && c <= 5) return PRIME_WEIGHT;
+        return STANDARD_WEIGHT;
+    }
+
     function _ownedNeighbors(uint256 id, address who) private view returns (uint256 k) {
         (uint256[6] memory ids, uint256 n) = neighborsOf(id);
         for (uint256 i; i < n; i++) {
@@ -348,28 +361,39 @@ contract VantageTerritories {
         _updateRewards();
         if (from != address(0)) {
             _settle(from);
-            uint256 lost = BASE_WEIGHT + 2 * NEIGHBOR_WEIGHT * _ownedNeighbors(id, from);
+            uint256 lost = baseWeightOf(id) + 2 * NEIGHBOR_WEIGHT * _ownedNeighbors(id, from);
             weightOf[from] -= lost;
             totalWeight -= lost;
         }
         _settle(to);
-        uint256 gained = BASE_WEIGHT + 2 * NEIGHBOR_WEIGHT * _ownedNeighbors(id, to);
+        uint256 gained = baseWeightOf(id) + 2 * NEIGHBOR_WEIGHT * _ownedNeighbors(id, to);
         weightOf[to] += gained;
         totalWeight += gained;
     }
 
     // ───────────────────────── Rewards ─────────────────────────
+    /// @notice The first 02:00 UTC strictly after `t`.
+    function dropAfter(uint256 t) public pure returns (uint256) {
+        return (t + DROP_PERIOD - DROP_OFFSET) / DROP_PERIOD * DROP_PERIOD + DROP_OFFSET;
+    }
+
+    /// @dev Pays out a due drop. It runs before every change of weight, so even if nobody touches the
+    ///      contract until later, the split still uses exactly who held what at 02:00.
     function _updateRewards() private {
-        if (block.timestamp <= lastUpdate || lastUpdate >= periodFinish) return;
-        if (totalWeight == 0) {
-            // Nobody to pay: pause the stream so the remainder carries forward.
-            periodFinish += block.timestamp - lastUpdate;
-            lastUpdate = block.timestamp;
-            return;
+        if (block.timestamp < nextDrop) return;
+        uint256 pot = rewardPot;
+        if (pot != 0 && totalWeight != 0) {
+            rewardPerWeight += pot * PRECISION / totalWeight;
+            rewardPot = 0;
+            emit RewardDropped(nextDrop, pot, totalWeight);
         }
-        uint256 to = block.timestamp < periodFinish ? block.timestamp : periodFinish;
-        rewardPerWeight += (to - lastUpdate) * rewardRate / totalWeight;
-        lastUpdate = to;
+        // With no holders the pot simply waits for the following day.
+        nextDrop = dropAfter(block.timestamp);
+    }
+
+    /// @notice Optional. Records a due drop on-chain; balances are already correct without it.
+    function processDrop() external {
+        _updateRewards();
     }
 
     function _settle(address a) private {
@@ -377,19 +401,14 @@ contract VantageTerritories {
         _paidPerWeight[a] = rewardPerWeight;
     }
 
-    /// @dev Spreads the new amount plus any unpaid remainder over the next REWARD_DURATION.
+    /// @dev A due drop is paid first, so new money always waits for the following one.
     function _addReward(uint256 amount) private {
         _updateRewards();
-        uint256 from = block.timestamp > activationTime ? block.timestamp : activationTime;
-        uint256 leftover = periodFinish > from ? (periodFinish - from) * rewardRate / PRECISION : 0;
-        rewardRate = (amount + leftover) * PRECISION / REWARD_DURATION;
-        lastUpdate = from;
-        periodFinish = from + REWARD_DURATION;
-        emit RewardAdded(msg.sender, amount, periodFinish);
+        rewardPot += amount;
+        emit RewardAdded(msg.sender, amount, nextDrop);
     }
 
-    /// @notice Project deposit: creator fees and buyback proceeds.
-    /// @dev    Not open to everyone: each deposit restarts the stream, so tiny deposits could delay it.
+    /// @notice Project deposit: exactly `amount` tokens join the pot for the next drop.
     function depositReward(uint256 amount) external nonReentrant {
         if (msg.sender != owner && msg.sender != rewarder) revert NotOwner();
         _pull(amount);
@@ -398,8 +417,7 @@ contract VantageTerritories {
 
     function earned(address a) public view returns (uint256) {
         uint256 per = rewardPerWeight;
-        uint256 to = block.timestamp < periodFinish ? block.timestamp : periodFinish;
-        if (totalWeight != 0 && to > lastUpdate) per += (to - lastUpdate) * rewardRate / totalWeight;
+        if (block.timestamp >= nextDrop && rewardPot != 0 && totalWeight != 0) per += rewardPot * PRECISION / totalWeight;
         return _accrued[a] + weightOf[a] * (per - _paidPerWeight[a]) / PRECISION;
     }
 
@@ -490,7 +508,7 @@ contract VantageTerritories {
     function getState() external view returns (State memory) {
         return State(
             startTime, activationTime, level, candidateLevel, candidateSince, claimPriceUsd(),
-            totalWeight, rewardRate, periodFinish, pendingHolderEth, paused ? 1 : 0
+            totalWeight, rewardPot, nextDrop, pendingHolderEth, paused ? 1 : 0
         );
     }
 

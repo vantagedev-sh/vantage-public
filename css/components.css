@@ -44,3 +44,15 @@ tr:hover td{background:var(--ink-850)}
 .skel{display:block;border-radius:4px;background:var(--ink-800);position:relative;overflow:hidden}
 .skel::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(255,255,255,.04),transparent);animation:sh 1.6s infinite}@keyframes sh{to{transform:translateX(100%)}}
 .fade{animation:fade .25s var(--ease)}@keyframes fade{from{opacity:0;transform:translateY(4px)}}
+
+/* Confirmation dialog */
+.modal{margin:auto;width:min(400px,calc(100vw - 32px));padding:0;color:var(--fg);background:linear-gradient(180deg,#10171F,#0B0C0F);border:1px solid rgba(110,231,255,.28);border-radius:10px;box-shadow:0 30px 90px -20px rgba(0,0,0,.8),0 0 40px -12px rgba(110,231,255,.35)}
+.modal::backdrop{background:rgba(3,5,7,.72);backdrop-filter:blur(4px)}
+.modal[open]{animation:modal-in .2s var(--ease)}
+@keyframes modal-in{from{opacity:0;transform:translateY(8px) scale(.97)}}
+.modal form{padding:22px}
+.modal h2{font-size:17px;font-weight:600;letter-spacing:-.01em}
+.modal-body{margin-top:10px;font-size:13px;color:var(--fg-muted);display:grid;gap:10px}
+.modal-addr{font:13px var(--mono);color:var(--fg);padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--ink-850)}
+.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:22px}
+.btn-danger{background:var(--down);color:#16080A;font-weight:500}.btn-danger:hover{filter:brightness(1.1)}

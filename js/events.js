@@ -1,5 +1,5 @@
 /* Global delegated event handlers (click, keys, hover, resize, routing). */
-import { fmtEth, fmtUsd, label, short } from "./lib/format.js";
+import { esc, fmtEth, fmtUsd, label, short } from "./lib/format.js";
 import { S } from "./state.js";
 import { refresh, refreshAccount } from "./data/sync.js";
 import { connect, disconnect, ensureChain } from "./wallet/wallet.js";
@@ -9,11 +9,25 @@ import { toast } from "./ui/toast.js";
 import { go, route } from "./router.js";
 import { render } from "./render.js";
 import { showFace, toggleSpin } from "./ui/cube.js";
+import { closeDialog, confirmDialog, dialogOpen } from "./ui/dialog.js";
 import { onScrollNav } from "./ui/effects.js";
 
 function scrollToId(id) {
   const el = document.getElementById(id);
   if (el) { el.scrollIntoView({ behavior: "smooth", block: "start" }); S.navOpen = false; document.querySelector(".mobile-menu")?.classList.remove("open"); }
+}
+async function askDisconnect() {
+  const account = S.account;
+  const ok = await confirmDialog({ title: "Disconnect wallet?", confirmText: "Disconnect", danger: true,
+    body: `<p class="modal-addr">${esc(short(account, 6))}</p><p>This site will stop using this wallet. Your territories and balances stay on-chain.</p>` });
+  // The wallet may have switched accounts while the dialog was open.
+  if (ok && S.account === account) disconnect();
+}
+async function askPause(on) {
+  const ok = await confirmDialog(on
+    ? { title: "Pause acquisitions?", body: "<p>Nobody will be able to claim or take over territories until you resume. Withdrawals and reward claims keep working.</p>", confirmText: "Pause", danger: true }
+    : { title: "Resume acquisitions?", body: "<p>Claims and takeovers will open again.</p>", confirmText: "Resume" });
+  if (ok) setPaused(on);
 }
 /* Selecting on the landing page opens the buying console without leaving the page. */
 function selectOnHome(id, fromHero) {
@@ -44,7 +58,7 @@ document.addEventListener("click", e => {
   }
   const a = el.dataset.act;
   if (a === "connect") connect();
-  else if (a === "disconnect") { if (confirm("Disconnect " + short(S.account) + "?")) disconnect(); }
+  else if (a === "disconnect") askDisconnect();
   else if (a === "switch") ensureChain().then(() => { refreshAccount().then(render); }).catch(err => { const i = txError(err); if (i.kind !== "rejected") toast("error", i.title, i.detail); });
   else if (a === "menu") { S.navOpen = !S.navOpen; document.querySelector(".mobile-menu")?.classList.toggle("open", S.navOpen); }
   else if (a === "opennav") { S.navOpen = true; render(); }
@@ -65,7 +79,7 @@ document.addEventListener("click", e => {
   else if (a === "clearhome") { if (!["sign", "pending"].includes(S.flow.kind)) { cancelFlow(); S.flow = { kind: "idle" }; } S.homeSel = null; render(); }
   else if (a === "mapview") { S.mapView = el.dataset.value; render(); }
   else if (a === "checkpoint") checkpoint();
-  else if (a === "pause") { const on = el.dataset.value === "1"; if (confirm(on ? "Pause all acquisitions?" : "Resume acquisitions?")) setPaused(on); }
+  else if (a === "pause") askPause(el.dataset.value === "1");
   else if (a === "currency") { cancelFlow(); S.currency = el.dataset.value; S.flow = { kind: "idle" }; render(); }
   else if (a === "retry") { S.snapErr = null; S.loading = true; render(); refresh(); }
   else if (a === "more") { S.actShown += 50; render(); }
@@ -94,6 +108,7 @@ document.addEventListener("input", e => {
 });
 document.addEventListener("change", e => { if (e.target.matches("[data-sectorsel]")) { S.actSector = e.target.value; S.actShown = 50; render(); } });
 document.addEventListener("keydown", e => {
+  if (dialogOpen()) return; // the dialog handles its own keys, including Escape
   if (e.key === "Escape") {
     if (S.navOpen) { S.navOpen = false; render(); return; }
     const { path, q } = route();
@@ -120,4 +135,4 @@ document.addEventListener("mouseover", e => {
 
 window.addEventListener("scroll", onScrollNav, { passive: true });
 let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (route().path.startsWith("/app")) render(); }, 150); });
-window.addEventListener("hashchange", render);
+window.addEventListener("hashchange", () => { closeDialog(); render(); });

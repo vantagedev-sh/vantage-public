@@ -68,18 +68,36 @@ export async function readAccount(account, token) {
   return { weight: v[0], earned: v[1], ethCredit: v[2], tokenCredit: v[3], presaleClaims: Number(v[4]), tokenBalance: W(words(bal)[0]) };
 }
 
-export async function readEvents() {
+/* History is fetched once, then only new blocks. Robinhood Chain makes a block about every
+   quarter second, so ranges are large and shrink only if the RPC refuses one. */
+const OVERLAP = 100n; // re-read recent blocks in case they were reorganised
+let span = 9000000n, history = { to: null, logs: [] }, scanning = null;
+const stamps = new Map();
+
+export function readEvents() {
+  return scanning ||= scan().finally(() => scanning = null);
+}
+async function scan() {
   if (DEPLOY_BLOCK === null) throw new Error("Set CONFIG.deployBlock so activity can be read from the chain.");
-  const head = BigInt(await rpc("eth_blockNumber")), out = [];
-  for (let from = DEPLOY_BLOCK; from <= head; from += 50000n) {
-    const to = from + 49999n > head ? head : from + 49999n;
-    const logs = await rpc("eth_getLogs", [{ address: CONTRACT, topics: [TOPIC_ACQUIRED], fromBlock: "0x" + from.toString(16), toBlock: "0x" + to.toString(16) }]);
+  const head = BigInt(await rpc("eth_blockNumber"));
+  let from = history.to === null || history.to - OVERLAP < DEPLOY_BLOCK ? DEPLOY_BLOCK : history.to - OVERLAP;
+  const out = history.logs.filter(e => e.block < from);
+  while (from <= head) {
+    const to = from + span - 1n > head ? head : from + span - 1n;
+    let logs;
+    try { logs = await rpc("eth_getLogs", [{ address: CONTRACT, topics: [TOPIC_ACQUIRED], fromBlock: "0x" + from.toString(16), toBlock: "0x" + to.toString(16) }]); }
+    catch (e) {
+      if (span <= 1000n || !/range|span|limit|too (many|large)|more than/i.test(e.message)) throw e;
+      span /= 4n; continue;
+    }
     for (const l of logs) out.push(decodeAcquired(l));
+    from = to + 1n;
   }
   out.sort((a, b) => a.block === b.block ? b.logIndex - a.logIndex : a.block > b.block ? -1 : 1);
-  const blocks = [...new Set(out.slice(0, 120).map(e => e.block))], stamps = new Map();
-  await Promise.all(blocks.map(async bn => { const b = await rpc("eth_getBlockByNumber", ["0x" + bn.toString(16), false]); stamps.set(bn, Number(BigInt(b.timestamp))); }));
+  const missing = [...new Set(out.slice(0, 120).map(e => e.block))].filter(bn => !stamps.has(bn));
+  await Promise.all(missing.map(async bn => { const b = await rpc("eth_getBlockByNumber", ["0x" + bn.toString(16), false]); stamps.set(bn, Number(BigInt(b.timestamp))); }));
   out.forEach(e => e.ts = stamps.get(e.block) ?? null);
+  history = { to: head, logs: out };
   return out;
 }
 

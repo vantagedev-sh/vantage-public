@@ -12,11 +12,12 @@ export const SEL = {
   withdrawEth: "a0ef91df", withdrawToken: "ca628c78", claimRewards: "372500ab",
   // owner actions (checkpoint is open to anyone)
   transferOwnership: "f2fde38b", treasury: "61d027b3", setPaused: "16c38b3c", depositReward: "1e2720ff", flushHolderEth: "afa7f86a", checkpoint: "c2c4c5c1",
-  // PonsRewardRouter, the game's rewarder setting and the test fee escrow / buyer
-  rewarder: "dcc3e06e", setRewarder: "3a6462e4", holderBps: "5aaf8d3a", holderEth: "d5866714", creatorEth: "86bd32d2",
-  totalEthReceived: "a9a18dda", totalEthSpent: "92d3b886", totalRewarded: "aed29d07", creator: "02d05d3f", operator: "570ca735",
-  escrow: "e2fdcc17", buyer: "7150d8ae", setHolderBps: "8f6fbde8", collect: "e5225381", buyAndReward: "8367432a",
-  depositAndReward: "7a962e20", totalDirectEth: "bcb33e1a", totalGameEth: "4bc6450d", withdrawCreator: "9957ad05", amountFor: "fe2e02a3", credit: "d5d44d80",
+  // RewardRouter, the game's rewarder setting and the test token buyer
+  rewarder: "dcc3e06e", setRewarder: "3a6462e4", holderEth: "d5866714", totalEthSpent: "92d3b886", totalRewarded: "aed29d07", operator: "570ca735",
+  buyer: "7150d8ae", buyAndReward: "8367432a", depositAndReward: "7a962e20", totalDirectEth: "bcb33e1a", totalGameEth: "4bc6450d", totalCommunityEth: "e59b1b33", amountFor: "fe2e02a3",
+  // SponsorBoard
+  admin: "f851a440", pricePerDay: "fd2b9cf1", ownersBps: "24993f7f", adCount: "9c89dcf3", getAds: "f1457557", credit: "d5d44d80", totalToOwners: "f38b0074", totalToAdmin: "179490b3",
+  adRequest: "7914641f", adApprove: "b759f954", adReject: "b8adaa11", adCancel: "40e58ee5", adTakeDown: "86e63450", adWithdraw: "3ccfd60b", adSetTerms: "75abfede",
   // price source, ERC-20 and the testnet token faucet
   setPrices: "05fefda7",
   prices: "d3419bf3", totalSupply: "18160ddd", symbol: "95d89b41", balanceOf: "70a08231", allowance: "dd62ed3e",
@@ -29,7 +30,10 @@ export const ERRORS = {
   "749b5939": "That amount is more than is available for rewards, or is zero.",
   "7c7f7bb9": "The token purchase didn't deliver what it should, so nothing was spent.",
   "4c699353": "The purchase would give fewer tokens than your minimum.",
-  "969bf728": "There are no fees waiting to be claimed.",
+  "41cc6b21": "Check the sector, the number of days (1 to 30) and the ad's name and message.",
+  "788a686f": "The price changed while you were confirming. Check the new total and try again.",
+  "7dc6505a": "That ad request has already been decided or withdrawn.",
+  "03b5e413": "That ad isn't running.",
   "30cd7471": "Only the owner can do this.",
   "07cc321c": "The contract rejected these settings.",
   "3e817dc8": "You already own this territory.",

@@ -8,8 +8,9 @@ import { notFound } from "./pages/site/notFound.js";
 import { appShell } from "./pages/app/shell.js";
 import { onScrollNav, setupReveal } from "./ui/effects.js";
 import { mountCubes } from "./ui/cube.js";
+import { pageTitle } from "./pages/titles.js";
 
-let lastPath = null;
+let lastPath = null, lastSection = null;
 export function render() {
   const { path, q } = route();
   const root = document.getElementById("root");
@@ -28,6 +29,11 @@ export function render() {
   mountCubes();
   if (keep) document.querySelector(`${keepStage ? `[data-cube-stage="${keepStage}"] ` : ""}[data-tile="${keep}"]`)?.focus({ preventScroll: true });
   setupReveal(); onScrollNav();
+  document.title = pageTitle(path, S.snap);
+  // Scroll to a linked documentation section once, not on every data refresh.
+  const section = path === "/docs" ? q.get("s") : null;
+  if (section && section !== lastSection) document.getElementById(section)?.scrollIntoView({ block: "start", behavior: "instant" });
+  lastSection = section;
   lastPath = path;
 }
 

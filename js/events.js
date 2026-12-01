@@ -1,10 +1,10 @@
 /* Global delegated event handlers (click, keys, hover, resize, routing). */
-import { esc, fmtEth, fmtUsd, label, parsePercent, percentText, short } from "./lib/format.js";
+import { esc, fmtEth, fmtUsd, label, percentText, short } from "./lib/format.js";
 import { S } from "./state.js";
 import { refresh, refreshAccount } from "./data/sync.js";
 import { connect, disconnect, ensureChain } from "./wallet/wallet.js";
 import { txError } from "./wallet/errors.js";
-import { cancelFlow, checkpoint, confirmAcquire, depositRewards, faucet, prepareAcquire, saveOutpost, setPaused, setTestPrices, transferOwnership, withdraw, flushHolderEth, buyRewards, collectFees, setHolderShare, setRewarder, simulateFees, withdrawCreatorShare, depositEthRewards, quoteDeposit } from "./wallet/transactions.js";
+import { cancelFlow, checkpoint, confirmAcquire, depositRewards, faucet, prepareAcquire, saveOutpost, setPaused, setTestPrices, transferOwnership, withdraw, flushHolderEth, buyRewards, setRewarder, depositEthRewards, quoteDeposit, adData, requestAd, decideAd, sponsorWithdraw, setAdTerms } from "./wallet/transactions.js";
 import { toast } from "./ui/toast.js";
 import { go, route } from "./router.js";
 import { render } from "./render.js";
@@ -15,6 +15,7 @@ import { codeOf, findTerritory, randomOpen } from "./ui/finder.js";
 import { billboard } from "./data/social.js";
 import { designOf, packStyle } from "./data/botDesign.js";
 import { onCalcInput } from "./pages/app/calculator.js";
+import { adTotal } from "./pages/app/sponsors.js";
 import { tierOf } from "./data/tiers.js";
 import { activityCsv } from "./data/admin.js";
 import { CONTRACT } from "./config.js";
@@ -62,15 +63,26 @@ async function askTransfer(text) {
     body: `<p class="modal-addr">${esc(to)}</p><p>This wallet gets every owner control and you lose them immediately. If the address is wrong, this can't be undone.</p>${isContract ? '<p class="down">This address has contract code. If it can\'t send owner transactions, control is lost.</p>' : ""}` });
   return ok && S.account === account ? transferOwnership(to) : false;
 }
-async function askShare(text) {
-  let bps;
-  try { bps = parsePercent(text); } catch (e) { toast("error", "Check the value", e.message); return false; }
-  const old = S.snap.router.holderBps, account = S.account;
-  if (bps === old) { toast("info", "No change", "That is already the owners' share.", 3000); return false; }
-  const example = b => `<b>${percentText(b)}</b> to territory owners, <b>${percentText(10000 - b)}</b> to you`;
-  const ok = await confirmDialog({ title: "Change the owners' share?", confirmText: "Change share", danger: bps < old,
-    body: `<p>Now: ${example(old)}.</p><p>New: ${example(bps)}.</p><p>Fees already in the reward contract or waiting to be claimed keep the old split. Fees not yet released by Pons will get the new one.</p>${bps < old ? '<p class="down">This lowers what territory owners receive. Everyone can see the new share, so tell them first.</p>' : ""}` });
-  return ok && S.account === account ? setHolderShare(bps) : false;
+/* Booking a banner costs real ETH, so the terms are spelled out before the wallet opens. */
+async function askAd(d) {
+  const sp = S.snap.sponsors, account = S.account, data = adData(d.adSector, String(d.adDays).trim(), String(d.adName).trim(), String(d.adMsg).trim());
+  if (!data) return false;
+  const cost = sp.pricePerDay * BigInt(d.adDays.trim());
+  const ok = await confirmDialog({ title: "Send this ad for review?", confirmText: "Pay " + fmtEth(cost, 6) + " ETH",
+    body: `<p class="modal-addr">${fmtEth(cost, 6)} ETH + network gas</p><p><b>${esc(d.adName.trim())}</b> on ${esc(S.snap.sectors[Number(d.adSector)].name)} for ${esc(d.adDays.trim())} day(s).</p><p>The ETH is held until the team reviews it. Rejected or withdrawn requests are refunded in full. If approved, ${percentText(sp.ownersBps)} goes to territory owners and the rest to the team. An approved ad can be taken down for breaking the rules, with no refund. No visitors, clicks or results are promised.</p>` });
+  return ok && S.account === account ? requestAd(data, cost) : false;
+}
+async function askAdDecision(kind, id) {
+  const text = {
+    adApprove: ["Approve this ad?", "Approve and split payment", "It starts now, or after the ads already booked for that sector. The payment is split immediately and can't be refunded afterwards. Check it isn't a scam or impersonation.", false],
+    adReject: ["Reject this ad?", "Reject and refund", "The sponsor gets all of their payment back as a withdrawable balance.", true],
+    adTakeDown: ["Take this ad down?", "Take down", "It stops showing at once. There is no refund: the payment was already split.", true],
+    adCancel: ["Withdraw your request?", "Withdraw request", "You'll get the full payment back as a balance to withdraw.", false]
+  }[kind];
+  if (!text) return false;
+  const account = S.account;
+  const ok = await confirmDialog({ title: text[0], confirmText: text[1], body: `<p>${text[2]}</p>`, danger: text[3] });
+  return ok && S.account === account ? decideAd(kind, id) : false;
 }
 async function askSetRewarder() {
   const target = S.snap.router.address, account = S.account;
@@ -113,7 +125,8 @@ document.addEventListener("click", e => {
   if (el.dataset.scroll) {
     const id = el.dataset.scroll, { path } = route();
     const target = ["product", "markets", "how"].includes(id) ? "/" : "/docs";
-    if (path !== target) { e.preventDefault(); go(target); setTimeout(() => scrollToId(id), 60); } else { e.preventDefault(); scrollToId(id); }
+    // Documentation sections are opened by address (see render); landing sections by scrolling.
+    if (path !== target) { e.preventDefault(); if (target === "/docs") go("/docs?s=" + id); else { go(target); setTimeout(() => scrollToId(id), 60); } } else { e.preventDefault(); scrollToId(id); }
     return;
   }
   if (el.dataset.href) { go(el.dataset.href); return; }
@@ -154,8 +167,8 @@ document.addEventListener("click", e => {
   else if (a === "pause") askPause(el.dataset.value === "1");
   else if (a === "admintab") { S.adminTab = el.dataset.value; render(); }
   else if (a === "export") downloadActivity();
-  else if (a === "collect") collectFees();
-  else if (a === "withdrawcreator") withdrawCreatorShare();
+  else if (a === "ad") askAdDecision(el.dataset.kind, Number(el.dataset.id));
+  else if (a === "adwithdraw") sponsorWithdraw();
   else if (a === "setrewarder") askSetRewarder();
   else if (a === "flush") flushHolderEth();
   else if (a === "copylink") navigator.clipboard?.writeText(location.href).then(() => toast("success", "Profile link copied", "", 2500), () => toast("error", "Couldn't copy", "Copy the address from your browser's address bar."));
@@ -185,9 +198,9 @@ const ADMIN = {
   deposit: d => depositRewards(d.deposit),
   prices: d => setTestPrices(d.ethUsd, d.tokenUsd),
   transfer: d => askTransfer(d.newOwner),
-  share: d => askShare(d.share),
+  sponsor: d => askAd(d),
+  adTerms: d => setAdTerms(d.adPrice, d.adShare),
   buy: d => buyRewards(d.buyEth, d.buyMin),
-  simulate: d => simulateFees(d.simEth),
   direct: d => askDirectDeposit(d.calcEth)
 };
 document.addEventListener("submit", e => {
@@ -206,6 +219,7 @@ document.addEventListener("submit", async e => {
 document.addEventListener("input", e => {
   if (e.target.dataset?.calc) onCalcInput(e.target);
   else if (e.target.closest?.("[data-admin]")) S.drafts[e.target.name] = e.target.value;
+  if (e.target.name === "adDays") { const out = e.target.form.querySelector("[data-ad-total]"); if (out) out.textContent = adTotal(S.snap.sponsors, e.target.value.trim()); }
 });
 // Keep unsaved outpost text across the periodic re-render.
 document.addEventListener("input", e => {

@@ -5,6 +5,7 @@ import { S } from "../state.js";
 import { shade, tint } from "./grid.js";
 import { billboard, billboards } from "../data/social.js";
 import { tierOf } from "../data/tiers.js";
+import { liveAd } from "../data/sponsors.js";
 
 const PERSPECTIVE = 1400, TILT = -16, TURN = -20, SPIN = 12; // degrees, degrees, degrees per second
 const cubes = new Map();
@@ -53,6 +54,8 @@ function ambient() {
 const ROTATE = 4000;
 /* Each billboard on a face takes the strip in turn, so all get the same time. */
 function board(snap, s) {
+  const ad = liveAd(snap, s.id);
+  if (ad) return `<div class="cf-board ad"><span class="on"><b>AD</b> ${esc(ad.name)}${ad.message ? ` <em>${esc(ad.message)}</em>` : ""}</span></div>`;
   const list = billboards(snap.territories.filter(t => t.sectorId === s.id));
   if (!list.length) return `<div class="cf-board vacant">Your billboard here · claim a ${s.code} tile</div>`;
   const on = Math.floor(Date.now() / ROTATE) % list.length;
@@ -96,6 +99,7 @@ export const cubeLegend = (mine) => `<ul class="legend cube-legend"><li><i class
 /* ── Animation and pointer control ── */
 function paint(el, c) {
   el.style.transform = `translateZ(calc(var(--s) / -2)) rotateX(${c.pitch}deg) rotateY(${c.yaw}deg)`;
+  el.style.setProperty("--yaw", c.yaw + "deg"); // keeps the top and bottom labels upright
   const rad = d => d * Math.PI / 180, edge = el.offsetWidth / 2 / PERSPECTIVE;
   // Faces turned away are hidden here: backface-visibility can't be used once tiles rise in 3D.
   for (const f of el.children) {

@@ -10,11 +10,11 @@ const link = (cls, path, inner, extra = "") => NET.explorer ? `<a class="${cls}"
 export const addr = a => link("addr", "/address/" + a, short(a) + (eq(a, S.account) ? '<span class="you">You</span>' : ""), `title="${a}"`);
 export const txLink = h => link("txl", "/tx/" + h, shortHash(h) + (NET.explorer ? " ↗" : ""));
 export function srcTag(src) {
-  const c = { live: ["Live", "b-lime", "Read directly from the VANTAGE contract on " + NET.name + "."], preview: ["Sample data", "b-warn", "Illustrative preview. Not blockchain data."], unconfigured: ["Not deployed", "", "No contract address is configured."] }[src];
+  const c = { live: ["Live", "b-lime", "Read directly from the VANTAGE contract on " + NET.name + "."], preview: ["Sample data", "b-warn", "Illustrative preview. Not blockchain data."], unconfigured: ["Not live", "", "The game isn't set up on this site yet."] }[src];
   return `<span class="badge ${c[1]}" title="${c[2]}"><span class="dot ${src === "live" ? "pulse" : ""}"></span>${c[0]}</span>`;
 }
 export const empty = (t, b = "", a = "") => `<div class="empty"><div class="g">${"<span></span>".repeat(9)}</div><p class="t">${t}</p>${b ? `<p class="b">${b}</p>` : ""}${a ? `<div class="a">${a}</div>` : ""}</div>`;
-export const notDeployed = what => empty(what + " needs a live deployment", "This view only shows verifiable on-chain data, so it stays empty until a VANTAGE contract is configured.", `<a class="btn btn-secondary btn-sm" href="#/docs" data-scroll="deployment">Deployment guide</a>`);
+export const notDeployed = what => empty(what + " needs the live game", "This view only shows real blockchain data, so it stays empty until the game is set up on this site.", `<a class="btn btn-secondary btn-sm" href="#/docs?s=data" data-scroll="data">What sample data means</a>`);
 export const paidText = e => e.inToken ? fmtToken(e.paid, S.snap?.symbol || "VANTAGE") : fmtEth(e.paid) + " ETH";
 export const stat = (l, v, s = "") => `<div class="stat"><div class="label">${l}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ""}</div>`;
 export const bar = (v, m, lime) => `<div class="bar ${lime ? "lime" : ""}"><i style="width:${m > 0 ? Math.min(100, v / m * 100) : 0}%"></i></div>`;

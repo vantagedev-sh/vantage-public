@@ -16,12 +16,6 @@ interface IPriceSource {
     function prices() external view returns (uint256 ethUsd, uint256 tokenUsd, uint256 updatedAt);
 }
 
-/// @dev The Pons fee escrow, as described in Pons's docs. Verify against the live contract before mainnet.
-interface IFeeEscrow {
-    function balanceOf(address recipient) external view returns (uint256);
-    function claim() external;
-}
-
 /// @dev Swaps the ETH sent for VANTAGE and delivers it to `to`.
 interface ITokenBuyer {
     function buy(uint256 minTokens, address to) external payable returns (uint256);
@@ -36,4 +30,9 @@ interface IRewardPool {
 interface IHolderSink {
     function addGameEth() external payable;
     function game() external view returns (address);
+}
+
+/// @dev Where the sponsor board sends territory owners' share.
+interface IHolderFund {
+    function addCommunityEth() external payable;
 }

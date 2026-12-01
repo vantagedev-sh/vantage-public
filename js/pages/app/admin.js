@@ -1,5 +1,5 @@
 /* Owner dashboard and controls. The contract enforces every permission; this page only hides what would revert. */
-import { CONTRACT, LIVE, NET, ROUTER } from "../../config.js";
+import { CONTRACT, LIVE, NET, ROUTER, SPONSOR } from "../../config.js";
 import { eq, esc, fmtEth, fmtToken, fmtUsd, short, unitsToText } from "../../lib/format.js";
 import { leaderboard } from "../../data/stats.js";
 import { revenue } from "../../data/admin.js";
@@ -9,13 +9,15 @@ import { addr, empty, skelRows, srcTag, stat } from "../../ui/components.js";
 import { snapOrLoading } from "./shared.js";
 import { duration, inPresale, saleBanner, when } from "./sale.js";
 import { button, field, form, note, panel, pill, rows } from "./adminParts.js";
-import { ponsTab } from "./ponsAdmin.js";
+import { rewardsTab } from "./rewardsAdmin.js";
+import { sponsorsTab } from "./sponsorAdmin.js";
 
 export const isOwner = () => LIVE && !!S.snap && eq(S.snap.owner, S.account);
 export const isPriceOwner = () => LIVE && !!S.snap && NET.id !== 4663 && eq(S.snap.priceOwner, S.account);
-/* The reward contract has its own creator and buyer wallets. */
-export const isRouterAdmin = () => LIVE && !!S.snap?.router && (eq(S.snap.router.creator, S.account) || eq(S.snap.router.operator, S.account));
-export const canAdmin = () => isOwner() || isPriceOwner() || isRouterAdmin();
+/* The reward contract has its own buyer wallet, and the sponsor board its own admin. */
+export const isRouterAdmin = () => LIVE && !!S.snap?.router && eq(S.snap.router.operator, S.account);
+export const isSponsorAdmin = () => LIVE && !!S.snap?.sponsors && eq(S.snap.sponsors.admin, S.account);
+export const canAdmin = () => isOwner() || isPriceOwner() || isRouterAdmin() || isSponsorAdmin();
 
 const WEEK = 7 * 86400;
 
@@ -79,8 +81,8 @@ export function adminPage() {
   if (!LIVE) return `<div class="page">${head}<div class="panel">${empty("Admin needs a live deployment")}</div></div>`;
   const w = snapOrLoading(); if (w) return w;
   if (!canAdmin()) return `<div class="page">${head}<div class="panel">${empty("Owner wallet required", S.account ? "The connected wallet doesn't own this contract or its test price source." : "Connect the owner wallet to continue.", S.account ? "" : '<button class="btn btn-primary btn-sm" data-act="connect">Connect wallet</button>')}</div></div>`;
-  const sn = S.snap, tabs = [["overview", "Overview"], ["controls", "Controls"], ...(ROUTER ? [["pons", "Pons rewards"]] : []), ["contract", "Contract & data"]];
+  const sn = S.snap, tabs = [["overview", "Overview"], ["controls", "Controls"], ...(ROUTER ? [["rewards", "Takeover rewards"]] : []), ...(SPONSOR ? [["sponsors", "Sponsor ads"]] : []), ["contract", "Contract & data"]];
   const tab = tabs.some(t => t[0] === S.adminTab) ? S.adminTab : "overview";
-  const body = { overview: overviewTab, controls: controlsTab, pons: ponsTab, contract: contractTab }[tab](sn);
+  const body = { overview: overviewTab, controls: controlsTab, rewards: rewardsTab, sponsors: sponsorsTab, contract: contractTab }[tab](sn);
   return `<div class="page">${saleBanner(sn)}${head}${alerts(sn)}<div class="seg" role="tablist" style="margin-bottom:16px">${tabs.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-act="admintab" data-value="${k}" role="tab" aria-selected="${tab === k}">${l}</button>`).join("")}</div>${body}</div>`;
 }

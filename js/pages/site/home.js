@@ -11,6 +11,7 @@ import { outpostCard } from "../app/outpost.js";
 import { billboard, billboards } from "../../data/social.js";
 import { competition } from "../app/competition.js";
 import { dropSection } from "./drop.js";
+import { explainSection } from "./explain.js";
 import { tierOf } from "../../data/tiers.js";
 import { purchasePanel } from "../app/map.js";
 import { inPresale, saleBanner } from "../app/sale.js";
@@ -63,7 +64,6 @@ function inspector() {
 export function homePage() {
   const P = [["01", "Explore", "Discover markets and sectors through an interactive territory cube.", "a000a000a"], ["02", "Acquire", "Compete for available territories through on-chain transactions.", "0000b0000"], ["03", "Build", "Develop your portfolio and establish your position in the market.", "aa0ab0000"]];
   const glyph = g => `<span class="glyph">${[...g].map(c => `<i class="${c === "a" ? "a" : c === "b" ? "b" : ""}"></i>`).join("")}</span>`;
-  const STEPS = [["Connect your wallet", "Use any EVM wallet on Robinhood Chain. VANTAGE never holds your keys."], ["Explore available territories", "Spin the cube: one face per sector. Lit tiles are owned, dark tiles are open."], ["Select a territory", "Inspect owner, price and the price after the next acquisition."], ["Confirm your transaction", "Review the exact amount and fees, then sign. A maximum price protects you if it moves."], ["Build your portfolio", "The longer you hold between drops, the bigger your share of the next 02:00 UTC reward drop, when there is one. If someone takes over your territory, your proceeds are credited for you to withdraw."]];
   const filter = (v, l) => `<button class="${S.cubeFilter === v ? "on" : ""}" data-act="cubefilter" data-value="${v}" aria-pressed="${S.cubeFilter === v}">${l}</button>`;
   return `<main class="tech">
   <section class="hero"><div class="hero-fx" aria-hidden="true"><span class="glow g1"></span><span class="glow g2"></span><span class="horizon"></span><span class="scan"></span></div><div class="wrap g">
@@ -77,6 +77,7 @@ export function homePage() {
     <div class="hud reveal" data-home="hero" data-tiphost><div class="hud-bar"><span>vantage://territory-cube</span>${source()}</div>${cubeOrWait("hero", {})}${S.snap ? cubeControls(S.snap, "hero") : ""}${hudStats()}</div>
   </div></section>
   ${ticker()}
+  ${explainSection()}
   ${dropSection()}
 
   <section class="sec" id="markets"><div class="wrap in">
@@ -101,11 +102,6 @@ export function homePage() {
     ${competition()}
     <p style="margin-top:20px"><a class="btn btn-secondary" href="#/app/leaderboard">Full leaderboard</a></p>
   </div></section>` : ""}
-
-  <section class="sec" id="how"><div class="wrap in howg">
-    <div class="reveal"><p class="label">How it works</p><h2 class="h2">From wallet to position in five steps.</h2><p class="muted" style="margin-top:20px;max-width:380px">Each acquisition raises a territory's price by 20%. If someone takes yours over, you're credited 95% of what they pay. A takeover may never happen, so you may not get your money back.</p></div>
-    <ol class="steps">${STEPS.map((s, i) => `<li class="reveal"><span class="n">${String(i + 1).padStart(2, "0")}</span><div><h3>${s[0]}</h3><p>${s[1]}</p></div></li>`).join("")}</ol>
-  </div></section>
 
   <section class="sec final"><div class="grid-bg bg"></div><div class="wrap in reveal" style="position:relative;padding-top:112px;padding-bottom:112px">
     <h2>Your next position <span class="lime">starts here.</span></h2>

@@ -1,7 +1,7 @@
 /* Acquire, withdraw, outpost and faucet transaction flows. */
 import { CONTRACT } from "../config.js";
 import { SEL, TOPIC_ACQUIRED } from "../chain/abi.js";
-import { eq, parseUnits, utf8Hex } from "../lib/format.js";
+import { eq, parseUnits, utf8Hex, parsePercent } from "../lib/format.js";
 import { W, callAt, pad, padAddr, rpc, wAddr, words } from "../chain/rpc.js";
 import { call } from "../chain/rpc.js";
 import { decodeAcquired, readAccount, readMarket } from "../chain/market.js";
@@ -145,12 +145,8 @@ export function saveOutpost(id, style, name, message) {
   return simpleTx("outpost", { to: CONTRACT, data }, "Outpost saved");
 }
 
-/* ── Pons fee rewards ── */
-const toRouter = (kind, args, done) => simpleTx(kind, { to: S.snap.router.address, data: "0x" + SEL[args[0]] + args.slice(1).map(a => pad(a)).join("") }, done);
+/* ── Takeover rewards: holders' ETH becomes VANTAGE for the next drop ── */
 export const setRewarder = () => simpleTx("setRewarder", { to: CONTRACT, data: "0x" + SEL.setRewarder + padAddr(S.snap.router.address) }, "Reward contract approved");
-export const collectFees = () => toRouter("collect", ["collect"], "Fees claimed and split");
-export const withdrawCreatorShare = () => toRouter("withdrawCreator", ["withdrawCreator"], "Your share was withdrawn");
-export const setHolderShare = bps => toRouter("share", ["setHolderBps", bps], "Owners' share changed");
 export async function buyRewards(ethText, minText) {
   const r = S.snap.router;
   let amount, min;
@@ -164,7 +160,7 @@ export async function buyRewards(ethText, minText) {
     // A fresh quote, minus 1% room for the price to move.
     try { min = W(words(await callAt(r.buyer, SEL.amountFor, pad(amount)))[0]) * 99n / 100n; } catch (e) { return invalid(new Error(txError(e).detail)); }
   }
-  return toRouter("buy", ["buyAndReward", amount, min], "Rewards bought and deposited");
+  return simpleTx("buy", { to: r.address, data: "0x" + SEL.buyAndReward + pad(amount) + pad(min) }, "Rewards bought and deposited");
 }
 /** Sends exactly this ETH to buy rewards for owners. Resolves the quote used for the confirmation. */
 export async function quoteDeposit(ethText) {
@@ -179,11 +175,24 @@ export async function quoteDeposit(ethText) {
   } catch (e) { return invalid(new Error(txError(e).detail)) || null; }
 }
 export const depositEthRewards = ({ value, min }) => simpleTx("direct", { to: S.snap.router.address, data: "0x" + SEL.depositAndReward + pad(min), value: hex(value) }, "Rewards added to the next drop");
-export function simulateFees(ethText) {
-  let value;
-  try { value = parseUnits(ethText, 18, "the ETH amount"); } catch (e) { return invalid(e); }
-  const r = S.snap.router;
-  return simpleTx("simulate", { to: r.escrow, data: "0x" + SEL.credit + padAddr(r.address), value: hex(value) }, "Test fees added");
+
+/* ── Sponsor billboards ── */
+const toSponsor = (kind, data, done, value) => simpleTx(kind, { to: S.snap.sponsors.address, data: "0x" + data, ...(value ? { value: hex(value) } : {}) }, done);
+/** Encodes an ad request, or explains what's wrong with it and returns null. */
+export function adData(sector, days, name, message) {
+  try {
+    if (!name) throw new Error("Give your ad a name.");
+    if (!/^\d+$/.test(days) || Number(days) < 1 || Number(days) > 30) throw new Error("Choose between 1 and 30 days.");
+    return SEL.adRequest + pad(Number(sector)) + pad(Number(days)) + utf8Hex(name, 24, 32, "Name") + utf8Hex(message, 80, 96, "Message");
+  } catch (e) { invalid(e); return null; }
+}
+export const requestAd = (data, cost) => toSponsor("sponsor", data, "Ad sent for review", cost);
+export const decideAd = (kind, id) => toSponsor(kind + id, SEL[kind] + pad(id), { adApprove: "Ad approved", adReject: "Ad rejected and refunded", adCancel: "Request withdrawn", adTakeDown: "Ad taken down" }[kind]);
+export const sponsorWithdraw = () => toSponsor("adWithdraw", SEL.adWithdraw, "Withdrawn from the sponsor board");
+export function setAdTerms(priceText, percentValue) {
+  let price, bps;
+  try { price = parseUnits(priceText, 18, "the daily price"); bps = parsePercent(percentValue); if (price === 0n) throw new Error("The price must be above zero."); if (bps < 3000) throw new Error("Territory owners must get at least 30%."); } catch (e) { return invalid(e); }
+  return toSponsor("adTerms", SEL.adSetTerms + pad(price) + pad(bps), "Sponsor terms updated");
 }
 
 /* ── Owner actions ── */

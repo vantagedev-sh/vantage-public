@@ -14,7 +14,10 @@ export function leaderboard(ts, evs, metric) {
   ts.forEach(t => { if (t.owned && t.owner) get(t.owner).owned++; });
   evs.forEach(e => { const r = get(e.buyer); r.acq++; r.value += e.priceUsd; if (e.ts && (!r.last || e.ts > r.last)) r.last = e.ts; });
   const cmp = { value: (a, b) => a.value === b.value ? 0 : a.value > b.value ? -1 : 1, acquisitions: (a, b) => b.acq - a.acq, recent: (a, b) => (b.last || 0) - (a.last || 0), territories: (a, b) => b.owned - a.owned || (b.value > a.value ? 1 : -1) }[metric];
-  return [...rows.values()].sort(cmp).map((r, i) => ({ ...r, rank: i + 1 }));
+  // Wallets level on the figure being ranked share a rank: 1, 2, 2, 4.
+  const figure = { value: r => r.value, acquisitions: r => r.acq, recent: r => r.last || 0, territories: r => r.owned }[metric];
+  let rank = 0;
+  return [...rows.values()].sort(cmp).map((r, i, all) => { if (!i || figure(r) !== figure(all[i - 1])) rank = i + 1; return { ...r, rank }; });
 }
 export function portfolio(acct, ts, evs) {
   const mine = ts.filter(t => eq(t.owner, acct)), last = new Map();

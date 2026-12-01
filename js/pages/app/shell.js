@@ -12,6 +12,7 @@ import { portfolioPage } from "./portfolio.js";
 import { activityPage } from "./activity.js";
 import { adminPage, canAdmin } from "./admin.js";
 import { profilePage } from "./profile.js";
+import { sponsorsPage } from "./sponsors.js";
 
 function walletBtn() {
   if (!S.account) return `<button class="btn btn-primary" data-act="connect">Connect wallet</button>`;
@@ -31,6 +32,7 @@ export function appShell(path, q) {
   else if (path === "/app/leaderboard") page = leaderboardPage();
   else if (path === "/app/portfolio") page = portfolioPage();
   else if (path === "/app/activity") page = activityPage();
+  else if (path === "/app/sponsors") page = sponsorsPage();
   else if (path === "/app/admin") page = adminPage();
   else if (path.startsWith("/app/profile/")) page = profilePage((path.split("/")[3] || "").toLowerCase());
   else page = `<div class="page">${empty("Page not found", "", '<a class="btn btn-secondary btn-sm" href="#/app">Overview</a>')}</div>`;
@@ -40,7 +42,7 @@ export function appShell(path, q) {
   <div class="main">
     <header class="topbar"><button class="btn btn-ghost btn-sm only-m" style="padding:0 8px" data-act="opennav" aria-label="Open menu">☰</button><h1>${path.startsWith("/app/profile/") ? "Profile" : cur ? cur[1] : "VANTAGE"}</h1>
       <div class="r"><span class="net"><i></i><span class="nm">${NET.name}</span><span class="mono subtle" style="font-size:11px">${NET.id}</span></span>${walletBtn()}</div></header>
-    ${!LIVE ? `<div class="banner">No VANTAGE contract is configured. The map shows labelled sample data; live features need <code>CONFIG.contract</code>. <a href="#/docs" data-scroll="deployment" style="text-decoration:underline">Deployment guide</a></div>` : ""}
+    ${!LIVE ? `<div class="banner">The game isn't set up on this site yet. The map shows labelled sample data, and buying is switched off. <a href="#/docs?s=data" data-scroll="data" style="text-decoration:underline">What sample data means</a></div>` : ""}
     <main>${page}</main>
   </div></div>`;
 }

@@ -17,6 +17,16 @@ Any static host (Vercel, Netlify, GitHub Pages, S3) works as-is.
 
 Edit **`js/config.js`** only: set `contract` and `deployBlock` (and optionally `rpcUrl`, `network`, `social`).
 
+## Rewards and sponsor ads
+
+- `RewardRouter` holds ETH that belongs to territory owners (4% of ETH takeover prices, owners’ part of
+  sponsor ads, and direct deposits). It can only be spent on VANTAGE for the daily 02:00 UTC drop.
+- `SponsorBoard` sells sector banners for ETH. Payment is held until the admin approves; rejected or
+  withdrawn requests are refunded. The owners’ share is adjustable but never below 30%.
+- Set `rewardRouter` and `sponsorBoard` in `js/config.js`; an empty `sponsorBoard` hides sponsor features.
+- `script/DeployRewardsTestnet.s.sol` deploys and wires all of it with test stand-ins (testnet or local only).
+- Mainnet still needs a real price source, a real token buyer and an audit.
+
 ## Test on a local chain
 
 The contracts are in `contracts/` (Foundry). From that folder:
@@ -82,7 +92,7 @@ js/
     effects.js             Nav background on scroll, reveal-on-scroll
   pages/
     site/                  layout (nav + footer), home, docs, notFound
-    app/                   shell, shared, sale, outpost, admin, calculator, adminParts, ponsAdmin, ponsNote, profile, competition, overview, map, sectors,
+    app/                   shell, shared, sale, outpost, admin, calculator, adminParts, rewardsAdmin, sponsors, sponsorAdmin, profile, competition, overview, map, sectors,
                            leaderboard, portfolio, activity
 ```
 

@@ -13,6 +13,7 @@ import { closeInterior, crewSize, interiorOpen, interiorPath, openInterior } fro
 import { closeDialog, confirmDialog, dialogOpen } from "./ui/dialog.js";
 import { codeOf, findTerritory, randomOpen } from "./ui/finder.js";
 import { billboard } from "./data/social.js";
+import { designOf, packStyle } from "./data/botDesign.js";
 import { onCalcInput } from "./pages/app/calculator.js";
 import { tierOf } from "./data/tiers.js";
 import { activityCsv } from "./data/admin.js";
@@ -176,7 +177,9 @@ document.addEventListener("submit", async e => {
   const form = e.target.closest("[data-outpost]"); if (!form) return;
   e.preventDefault();
   const d = new FormData(form), id = form.dataset.outpost;
-  if (await saveOutpost(Number(id), Number(d.get("style")), String(d.get("name")).trim(), String(d.get("message")).trim())) { delete S.drafts[id]; render(); }
+  // The accent shares its on-chain number with the robot design, which this form must not change.
+  const style = packStyle(d.get("style"), designOf(S.snap.territories[Number(id)].outpost?.style));
+  if (await saveOutpost(Number(id), style, String(d.get("name")).trim(), String(d.get("message")).trim())) { delete S.drafts[id]; render(); }
 });
 const ADMIN = {
   deposit: d => depositRewards(d.deposit),

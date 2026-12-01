@@ -1,5 +1,5 @@
-/* Inside a territory: an animated base with a little robot crew. It is decoration drawn from chain
-   data (sector, tier, owner, billboard, history, neighbours); the robots don't produce anything.
+/* Inside a territory: an animated base with a robot crew the owner can redesign. It is decoration
+   drawn from chain data (sector, tier, owner, billboard, history, neighbours); the robots don't produce anything.
    Like the confirm dialog it lives outside #root, so page redraws don't restart the scene. */
 import { eq, esc, fmtEth, fmtUsd, label, short } from "../lib/format.js";
 import { S } from "../state.js";
@@ -7,21 +7,21 @@ import { accentOf } from "../data/accents.js";
 import { tierOf } from "../data/tiers.js";
 import { billboard, neighborsOf } from "../data/social.js";
 import { controlRoom, workshop } from "./interiorRooms.js";
+import { PARTS, designOf, packStyle, sameDesign, swatchOf, unitName } from "../data/botDesign.js";
+import { companion, flyer, kitOf, limb, petName, robot } from "./robots.js";
+import { saveOutpost } from "../wallet/transactions.js";
 
 /* One theme per sector, in the contract's order. */
 const THEMES = [
-  { glow: "#6EE7FF", sky: "#0B1B2A", place: "Compute core", lines: ["Plugging in one more cable.", "The racks are running cool.", "Have you tried turning it off and on?", "Sorting bits. The ones go left."] },
-  { glow: "#B79CFF", sky: "#171029", place: "Chip foundry", lines: ["Hold still, little wafer.", "Nobody sneeze in the clean room.", "One more layer of circuits.", "My arm is calibrated. Mostly."] },
-  { glow: "#FFC24B", sky: "#231608", place: "Power station", lines: ["Tightening the big bolts.", "Reactor looks cosy today.", "Mind the sparks!", "I run on enthusiasm."] },
-  { glow: "#5AD19A", sky: "#08201A", place: "Bio lab", lines: ["The samples are doing well.", "Watering the experiment.", "Please wash your grippers.", "Spinning the helix. Wheee."] }
+  { glow: "#6EE7FF", sky: "#0B1B2A", place: "Compute core", lines: ["Rack temperatures nominal.", "Rerouting fibre trunk.", "Packet loss at zero.", "Indexing shard."] },
+  { glow: "#B79CFF", sky: "#171029", place: "Chip foundry", lines: ["Wafer alignment locked.", "Clean room pressure stable.", "Etching next layer.", "Arm calibration within tolerance."] },
+  { glow: "#FFC24B", sky: "#231608", place: "Power station", lines: ["Torquing coolant couplings.", "Core output steady.", "Arc flash shielding on.", "Grid sync confirmed."] },
+  { glow: "#5AD19A", sky: "#08201A", place: "Bio lab", lines: ["Sample integrity verified.", "Adjusting nutrient flow.", "Sterile cycle engaged.", "Sequencing in progress."] }
 ];
-const SLEEPY = ["Zzz… wake me when someone claims this.", "Just surveying. Nothing is built yet.", "The blueprints are ready."];
+const SLEEPY = ["Standby. Awaiting an owner.", "Survey only. Nothing is built.", "Blueprints loaded."];
 
-const NAMES = ["Pip", "Bolt", "Nova", "Gizmo", "Widget", "Juno", "Sprocket", "Echo", "Tink", "Orbit", "Beep", "Mochi", "Rivet", "Zed"];
-/* Each territory's robots keep the same names every visit. */
-const nameOf = (id, i) => NAMES[(id * 5 + i * 3) % NAMES.length];
-const ROOMS = [["surface", "Surface"], ["control", "Control room"], ["workshop", "Workshop"]];
-const ACTIONS = [["cheer", "Cheer"], ["drop", "Supply drop"], ["party", "Party"], ["sunrise", "Sunrise"]];
+const ROOMS = [["surface", "Surface"], ["control", "Control room"], ["workshop", "Workshop"], ["bay", "Robot bay"]];
+const ACTIONS = [["cheer", "Ping crew"], ["drop", "Supply drop"], ["party", "Light show"], ["sunrise", "Sunrise"]];
 
 const sameOwner = (a, b) => a.owned && b.owned && !!a.owner && eq(a.owner, b.owner);
 /** How many robots work here: more on better tiers, plus up to two for connected land. */
@@ -35,26 +35,19 @@ export function crewSize(snap, t) {
 const at = (x, y, inner, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})">${inner}</g>`;
 const spark = (x, y) => `<g class="in-sparks">${[[0, -16], [13, -9], [-13, -8], [9, 5], [-8, 7]].map(([dx, dy], i) => `<path style="animation-delay:-${i * .13}s" d="M${x} ${y}l${dx} ${dy}" />`).join("")}</g>`;
 
-function body(color, extra = "") {
-  return `<ellipse class="in-shadow" cx="0" cy="2" rx="22" ry="6"/>
-  <g class="in-bob"><rect x="-15" y="-9" width="30" height="9" rx="4.5" fill="#1D2833" stroke="#50687A"/><circle cx="-8" cy="-4.5" r="2.6" fill="#7E97A8"/><circle cx="8" cy="-4.5" r="2.6" fill="#7E97A8"/>
-  <rect x="-13" y="-32" width="26" height="23" rx="6" fill="#C7D4DD"/><rect x="-7" y="-25" width="14" height="8" rx="2" fill="${color}" opacity=".9"/>
-  <g class="in-head"><rect x="-12" y="-51" width="24" height="17" rx="7" fill="#E6EEF3"/><rect x="-9" y="-47" width="18" height="9" rx="4" fill="#0A1117"/><g class="in-eyes" fill="${color}"><circle cx="-4" cy="-42.5" r="2.3"/><circle cx="4" cy="-42.5" r="2.3"/></g><path d="M0 -51v-7" stroke="#9FB4C2" stroke-width="2"/><circle class="in-blink" cx="0" cy="-60" r="2.8" fill="${color}"/></g>${extra}</g>`;
-}
-const arm = (cls, tool) => `<g class="${cls}"><path d="M11 -27l13 6" stroke="#9FB4C2" stroke-width="4" stroke-linecap="round"/>${tool}</g>`;
-
-/* Each job is a robot plus whatever it works on. */
+/* Each job is a unit plus whatever it works on. */
+const rod = (k, d, w = 3) => `<path d="${d}" fill="none" stroke="${k.edge}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
 const JOBS = {
-  welder: c => body(c, arm("in-weld", `<path d="M22 -22l11 7" stroke="#F5B544" stroke-width="4"/>`)) + spark(36, -13),
-  hammer: c => body(c, arm("in-hammer", `<path d="M24 -21v-13" stroke="#8A6B45" stroke-width="3"/><rect x="18" y="-40" width="14" height="8" rx="2" fill="#8FA6B5"/>`)) + `<rect x="24" y="-12" width="24" height="12" rx="2" fill="#31475A" stroke="#6B879B"/>`,
-  carrier: c => `<g class="in-walk"><g class="in-face">${body(c, `<path d="M-12 -24l-9 -12M12 -24l9 -12" stroke="#9FB4C2" stroke-width="4" stroke-linecap="round"/><g class="in-crate"><rect x="-16" y="-82" width="32" height="20" rx="3" fill="#6B4E2E" stroke="#C99A5B"/><path d="M-16 -72h32M0 -82v20" stroke="#C99A5B"/></g>`)}</g></g>`,
-  typist: c => body(c, arm("in-type", "")) + `<path d="M20 -2v-22h30v22" fill="none" stroke="#50687A" stroke-width="3"/><rect x="21" y="-47" width="28" height="22" rx="3" fill="#07131B" stroke="${c}"/><g class="in-code" stroke="${c}" stroke-width="2"><path d="M26 -41h14"/><path d="M26 -36h18"/><path d="M26 -31h10"/></g>`,
-  sweeper: c => `<g class="in-sweep">${body(c, arm("in-brush", `<path d="M23 -22l8 20" stroke="#8A6B45" stroke-width="3"/><path d="M24 -3h16l-3 6h-14z" fill="#F5B544"/>`))}</g>`,
-  drone: c => `<g class="in-fly"><path class="in-beam" d="M-6 6l-26 74h64L6 6z" fill="${c}"/><ellipse cx="0" cy="0" rx="20" ry="11" fill="#C7D4DD"/><rect x="-9" y="-5" width="18" height="8" rx="4" fill="#0A1117"/><circle class="in-blink" cx="0" cy="-1" r="2.6" fill="${c}"/><path d="M-20 -3h-8M20 -3h8" stroke="#9FB4C2" stroke-width="3"/><g class="in-rotor" stroke="#E6EEF3" stroke-width="2.5" stroke-linecap="round"><path d="M-40 -8h24"/></g><g class="in-rotor" stroke="#E6EEF3" stroke-width="2.5" stroke-linecap="round"><path d="M16 -8h24"/></g></g>`,
-  sleeper: c => `<g class="in-sleep">${body("#46606F")}</g><g class="in-zzz" fill="#A9CBD8"><text x="16" y="-58">z</text><text x="28" y="-72">z</text><text x="38" y="-90">Z</text></g>`,
-  surveyor: c => body(c, arm("in-point", `<rect x="21" y="-34" width="22" height="16" rx="2" fill="#123A57" stroke="#8BE9FF"/><path d="M25 -29h14M25 -24h9" stroke="#8BE9FF"/>`))
+  welder: k => robot(k, limb(k, "in-weld", rod(k, "M22 -22l7 4") + `<path d="M28 -19l7 5" stroke="#FFB020" stroke-width="2.5"/>`)) + spark(36, -13),
+  hammer: k => robot(k, limb(k, "in-hammer", rod(k, "M24 -21v-11") + `<path d="M17 -41h15v9h-15z" fill="${k.dark}" stroke="${k.edge}"/><path d="M20 -36.500h9" stroke="${k.c}" stroke-width="1.6"/>`)) + `<path d="M24 -12h24l3 12h-30z" fill="#223543" stroke="#6B879B"/><path d="M28 -7h17" stroke="${k.c}" stroke-opacity=".7" stroke-dasharray="5 3"/>`,
+  carrier: k => `<g class="in-walk"><g class="in-face">${robot(k, rod(k, "M-12 -30l-7-12 5-15M12 -30l7-12-5-15", 3.5) + `<g class="in-crate"><path d="M-17 -75h34v18h-34z" fill="#182733" stroke="${k.edge}"/><path d="M-17 -66h34" stroke="${k.c}" stroke-width="1.5"/><path d="M-11 -75v18M11 -75v18" stroke="${k.edge}" stroke-opacity=".5"/></g>`)}</g></g>`,
+  typist: k => robot(k, limb(k, "in-type", "")) + `<path d="M22 0l5-22h24l-3 22" fill="none" stroke="#50687A" stroke-width="2.5"/><path d="M21 -48h30l-2 22h-26z" fill="${k.c}" fill-opacity=".1" stroke="${k.c}"/><g class="in-code" stroke="${k.c}" stroke-width="1.8"><path d="M26 -42h14"/><path d="M26 -37h19"/><path d="M26 -32h10"/></g>`,
+  sweeper: k => `<g class="in-sweep">${robot(k, limb(k, "in-brush", rod(k, "M23 -22l8 18") + `<path d="M23 -5h18l-3 7h-14z" fill="${k.dark}" stroke="${k.c}"/>`))}</g>`,
+  drone: k => flyer(k),
+  sleeper: k => `<g class="in-sleep">${robot({ ...k, c: "#3E5564" })}</g><g class="in-zzz"><circle class="in-standby" cx="19" cy="-56" r="2.6" fill="#FF4D5E"/><text x="26" y="-52">STANDBY</text></g>`,
+  surveyor: k => robot(k, limb(k, "in-point", `<path d="M21 -34h23v16h-23z" fill="#0C2740" stroke="${k.c}"/><path d="M25 -29h15M25 -24h9" stroke="${k.c}"/>`))
 };
-const JOB_NAMES = { welder: "welder", hammer: "builder", carrier: "porter", typist: "operator", sweeper: "cleaner", drone: "drone", sleeper: "sleeping scout", surveyor: "surveyor" };
+const JOB_NAMES = { welder: "welder", hammer: "fabricator", carrier: "porter", typist: "operator", sweeper: "maintenance", drone: "drone", sleeper: "standby", surveyor: "surveyor" };
 /* Where robots stand, in order of arrival. */
 const SPOTS = [["welder", 285, 352], ["typist", 548, 336], ["carrier", 330, 428], ["drone", 590, 196], ["hammer", 176, 372], ["sweeper", 545, 418], ["drone", 205, 190]];
 
@@ -74,7 +67,7 @@ function machine(sector, c) {
     <g class="in-helix">${Array.from({ length: 9 }, (_, i) => `<g transform="translate(0 ${-14 - i * 17})"><g class="in-rung" style="animation-delay:-${i * .22}s"><path d="M-26 0h52" stroke="${c}" stroke-width="2" opacity=".6"/><circle cx="-26" r="5" fill="${c}"/><circle cx="26" r="5" fill="#E6EEF3"/></g></g>`).join("")}</g>`;
 }
 
-function scene(snap, t) {
+function scene(snap, t, design) {
   const theme = THEMES[t.sectorId % 4], tier = tierOf(t.id).key, c = theme.glow, b = billboard(t);
   const shown = b && !b.hidden ? b : null, accent = shown ? accentOf(shown.style)[1] : c;
   const stars = Array.from({ length: 36 }, (_, i) => `<circle class="in-star" style="animation-delay:-${(i % 9) * .4}s" cx="${(i * 197 + t.id * 53) % 780 + 10}" cy="${(i * 89 + t.id * 31) % 210 + 14}" r="${i % 5 ? 1.1 : 1.9}"/>`).join("");
@@ -95,12 +88,9 @@ function scene(snap, t) {
   const flag = t.owned ? `<g transform="translate(150 330)"><path d="M0 0v-78" stroke="#C7D4DD" stroke-width="4"/><path class="in-flag" d="M2 -78h52l-12 15 12 15H2z" fill="${accent}"/></g>` : "";
   const cones = t.owned ? "" : [[228, 392], [300, 436], [496, 438], [574, 392]].map(([x, y]) => at(x, y, `<path d="M-11 0L-3 -26h6L11 0z" fill="#F5B544"/><path d="M-7 -10h14" stroke="#FFF3D6" stroke-width="4"/><path d="M-14 1h28" stroke="#F5B544" stroke-width="4"/>`)).join("");
   const crew = t.owned ? SPOTS.slice(0, crewSize(snap, t)) : [["sleeper", 292, 392], ["surveyor", 505, 372]];
-  const bot = botMaker(t, accent);
+  const bot = botMaker(t, accent, design);
   const bots = crew.map(([job, x, y], i) => bot(job, i, x, y, job === "drone" ? 1 : 1.12)).join("");
-  // A little robot dog that rolls to wherever the deck is tapped.
-  const pet = `<g class="in-pet" data-pet-body style="transform:translate(468px,436px)"><g class="in-petface"><g class="in-bot" tabindex="0" role="button" data-pet aria-label="Pet the robot dog"><rect x="-24" y="-40" width="52" height="44" fill="transparent"/><g class="in-hop"><ellipse class="in-shadow" cy="2" rx="21" ry="5"/><g class="in-bob" style="--d:0s">
-    <path class="in-tail" d="M-16 -17l-9 -9" stroke="#C7D4DD" stroke-width="4" stroke-linecap="round"/><rect x="-17" y="-20" width="30" height="14" rx="7" fill="#C7D4DD"/><rect x="4" y="-34" width="21" height="17" rx="7" fill="#E6EEF3"/><path d="M9 -33l-2 -9 8 7M20 -33l4 -9 1 10" fill="#E6EEF3"/><rect x="9" y="-29" width="14" height="6" rx="3" fill="#0A1117"/><circle class="in-eyes" cx="13" cy="-26" r="1.7" fill="${accent}"/><circle class="in-eyes" cx="19" cy="-26" r="1.7" fill="${accent}"/>
-    <g stroke="#7E97A8" stroke-width="4" stroke-linecap="round"><path d="M-11 -7v7M-3 -7v7M5 -7v7"/></g></g></g></g></g></g>`;
+  const pet = petAt(kitOf(design, accent), 468, 436);
   return `<svg class="in-svg" viewBox="0 0 800 500" role="group" aria-label="Inside the ${theme.place}">
     <defs><linearGradient id="in-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#04070B"/><stop offset="1" stop-color="${theme.sky}"/></linearGradient><linearGradient id="in-dawn-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16305E"/><stop offset=".42" stop-color="#8A4F86"/><stop offset=".68" stop-color="#F29B66"/><stop offset="1" stop-color="#2B1B22"/></linearGradient><radialGradient id="in-halo"><stop offset="0" stop-color="${c}" stop-opacity=".38"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient></defs>
     <rect width="800" height="500" fill="url(#in-sky)"/><rect class="in-dawn" width="800" height="500" fill="url(#in-dawn-sky)"/><g class="in-stars" fill="#CFEFFF">${stars}</g>${faraway(t, c)}<ellipse cx="400" cy="330" rx="390" ry="170" fill="url(#in-halo)"/>
@@ -139,18 +129,52 @@ function nearby(t, c) {
 }
 const lamps = c => [[64, 1], [736, -1]].map(([x, side]) => `<g transform="translate(${x} 452) scale(${side} 1)"><g class="in-lamp"><path d="M0 0L150 -330L250 -290Z" fill="${c}" opacity=".07"/></g><rect x="-9" y="-6" width="18" height="14" rx="4" fill="#31475A" stroke="${c}"/></g>`).join("");
 
-function botMaker(t, accent) {
-  return (job, i, x, y, size = 1.1) => at(x, y, `<g class="in-bot" tabindex="0" role="button" data-bot="${i}" data-x="${x}" data-y="${y}" aria-label="Say hello to ${nameOf(t.id, i)}, the ${JOB_NAMES[job]} robot" style="--d:-${(i * .47).toFixed(2)}s"><rect x="-30" y="-66" width="62" height="70" fill="transparent"/><g class="in-hop">${JOBS[job](job === "sleeper" ? "#46606F" : accent)}</g></g>`, size);
+function botMaker(t, accent, design) {
+  const kit = kitOf(design, accent);
+  const make = (job, i, x, y, size = 1.1) => at(x, y, `<g class="in-bot" tabindex="0" role="button" data-bot="${i}" data-x="${x}" data-y="${y}" aria-label="Query unit ${unitName(design, t.id, i)}, ${JOB_NAMES[job]}" style="--d:-${(i * .47).toFixed(2)}s"><rect x="-30" y="-66" width="62" height="70" fill="transparent"/><g class="in-hop">${JOBS[job](kit)}</g></g>`, size);
+  return Object.assign(make, { kit });
 }
-const confetti = () => Array.from({ length: 46 }, (_, i) => `<rect class="in-bit" style="animation-delay:-${(i * .37) % 3.4}s;animation-duration:${2.4 + (i % 5) * .3}s" x="${(i * 173) % 790 + 5}" y="-14" width="7" height="11" rx="1.5" fill="${["#C6F432", "#6EE7FF", "#B79CFF", "#FFC24B", "#FF7A70"][i % 5]}"/>`).join("");
+/* The companion rolls to wherever the deck is tapped. */
+const petAt = (kit, x, y) => `<g class="in-pet" data-pet-body style="transform:translate(${x}px,${y}px)"><g class="in-petface"><g class="in-bot" tabindex="0" role="button" data-pet aria-label="Query the ${petName[kit.d.pet]}"><rect x="-28" y="-46" width="60" height="50" fill="transparent"/><g class="in-hop">${companion(kit)}</g></g></g></g>`;
+const confetti = () => Array.from({ length: 46 }, (_, i) => `<rect class="in-bit" style="animation-delay:-${(i * .37) % 3.4}s;animation-duration:${1.4 + (i % 5) * .3}s" x="${(i * 173) % 790 + 5}" y="-40" width="2" height="${14 + (i % 4) * 9}" fill="${["#C6F432", "#6EE7FF", "#B79CFF", "#FFC24B", "#FF7A70"][i % 5]}"/>`).join("");
 
-/* The room on show: the surface, the control room or the workshop. Each has its own speech bubble. */
-function stage(snap, id, roomKey) {
+/* The robot bay: the design on show, large, on turntables. */
+function bay(t, c, bot) {
+  const pads = [[200, 352, 82], [420, 366, 96], [626, 352, 82]].map(([x, y, r]) => `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r / 4}" fill="#0E1C27" stroke="${c}" stroke-opacity=".7"/><ellipse class="in-ring" cx="${x}" cy="${y}" rx="${r - 14}" ry="${r / 4 - 5}" fill="none" stroke="${c}" stroke-dasharray="4 10"/><path class="in-beam" d="M${x - r + 20} ${y}L${x - 30} 90h60L${x + r - 20} ${y}z" fill="${c}"/>`).join("");
+  const grid = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => `<path d="M400 300L${i * 100} 460"/>`).join("") + [334, 362, 398, 440].map(y => `<path d="M0 ${y}h800"/>`).join("");
+  return `<svg class="in-svg" viewBox="0 60 800 400" role="group" aria-label="Robot bay">
+    <rect y="60" width="800" height="400" fill="#05090E"/><g stroke="${c}" stroke-opacity=".16" fill="none">${grid}<path d="M0 318h800"/></g>${pads}
+    ${bot("hammer", 0, 188, 352, 2)}${bot("surveyor", 1, 406, 366, 2.5)}${bot("drone", 2, 626, 230, 1.5)}${petAt(bot.kit, 600, 414)}
+  </svg>`;
+}
+
+/* The room on show. Each has its own speech readout. */
+function stage(snap, id, roomKey, design) {
   const t = snap.territories[id], c = THEMES[t.sectorId % 4].glow;
-  if (roomKey === "surface") return scene(snap, t);
-  const b = billboard(t), accent = b && !b.hidden ? accentOf(b.style)[1] : c, bot = botMaker(t, accent);
-  const svg = roomKey === "control" ? controlRoom(snap, t, c, bot) : workshop(snap, t, c, bot, t.owned ? Math.max(1, 8 - crewSize(snap, t)) : 0);
-  return svg.replace(/<\/svg>$/, `<g class="in-confetti" aria-hidden="true">${confetti()}</g><g data-fx pointer-events="none"></g><g class="in-say" data-say hidden><rect rx="9" height="32"/><text y="21" text-anchor="middle"></text></g></svg>`);
+  const b = billboard(t), accent = b && !b.hidden ? accentOf(b.style)[1] : c, bot = botMaker(t, accent, design);
+  const svg = roomKey === "surface" ? scene(snap, t, design) : roomKey === "bay" ? bay(t, c, bot)
+    : roomKey === "control" ? controlRoom(snap, t, c, bot) : workshop(snap, t, c, bot, t.owned ? Math.max(1, 8 - crewSize(snap, t)) : 0);
+  const extra = roomKey === "surface" ? "" : `<g class="in-confetti" aria-hidden="true">${confetti()}</g><g data-fx pointer-events="none"></g><g class="in-say" data-say hidden><rect rx="3" height="30"/><text y="20" text-anchor="middle"></text></g>`;
+  return svg.replace(/<\/svg>$/, extra + "</svg>");
+}
+
+/* Design controls. Anyone can try designs; only the owner can save one, and saving is a transaction. */
+function builder(snap, t, design, note) {
+  const saved = designOf(t.outpost?.style), changed = !sameDesign(design, saved);
+  const live = snap.source === "live", mine = t.owned && eq(t.owner, S.account), b = billboard(t);
+  const accent = b && !b.hidden ? accentOf(b.style)[1] : THEMES[t.sectorId % 4].glow;
+  const rows = PARTS.map(([key, name, options]) => `<div class="in-part-row" role="group" aria-label="${name}"><span class="label">${name}</span><div>${options.map((option, i) => {
+    const swatch = swatchOf(key, i, accent);
+    return `<button data-part="${key}" data-value="${i}" aria-pressed="${design[key] === i}">${swatch ? `<i style="background:${swatch}"></i>` : ""}${option}</button>`;
+  }).join("")}</div></div>`).join("");
+  const why = !live ? "Sample data: you can try designs, but there's nothing to save to."
+    : !t.owned ? "Claim this territory to save a design for its crew."
+    : !mine ? "Preview only. Only the owner can save this crew's design."
+    : changed ? "Saving is a wallet transaction: you pay network gas only. Everyone will see the new design."
+    : "This is the saved design. It resets if someone takes over the territory.";
+  return `<div class="in-bay">${rows}<div class="in-save"><p role="status">${esc(note || why)}</p>
+    <button class="btn btn-secondary btn-sm" data-in="undo" ${changed ? "" : "disabled"}>Undo changes</button>
+    ${live && mine ? `<button class="btn btn-primary btn-sm" data-in="save" ${changed && S.wd.kind === "idle" ? "" : "disabled"}>Save design</button>` : ""}</div></div>`;
 }
 
 const clip = (s, n) => { const a = Array.from(s); return a.length > n ? a.slice(0, n - 1).join("") + "…" : s; };
@@ -161,7 +185,7 @@ export const interiorOpen = () => !!open;
 export const interiorPath = () => open?.dataset.path ?? null;
 export const closeInterior = () => open?.close();
 
-function content(snap, id, roomKey, modes) {
+function content(snap, id, roomKey, modes, design, note) {
   const t = snap.territories[id], s = snap.sectors[t.sectorId], tier = tierOf(id), theme = THEMES[t.sectorId % 4];
   const mine = t.owned && eq(t.owner, S.account), crew = crewSize(snap, t);
   const status = !t.owned ? "Unclaimed. The base is only a hologram until someone claims it." : `${crew} robots at work · ${mine ? "your territory" : "owned by " + (t.owner ? esc(short(t.owner)) : "a sample owner")}`;
@@ -170,10 +194,12 @@ function content(snap, id, roomKey, modes) {
     return `<button class="in-door ${kind} ${tierOf(n).key}" data-walk="${n}" aria-label="Walk to ${label(s.code, x.index)}, ${tierOf(n).name}, ${linked ? "same owner" : x.owned ? "owned" : "unclaimed"}">${label(s.code, x.index)}<small>${linked ? "linked" : x.owned ? "owned" : "open"}</small></button>`;
   }).join("");
   const cta = mine ? "Manage this territory" : !t.owned ? "Claim · " + fmtUsd(t.priceUsd) : snap.state && snap.state.now < snap.state.activationTime ? "See details" : "Take over · " + fmtUsd(t.priceUsd);
-  return `<header class="in-h"><div><p class="label">${esc(s.name)} · ${theme.place}</p><h2 id="in-title" class="mono">${label(s.code, t.index)} <span class="tier-tag ${tier.key}">${tier.name} ${tier.weight / 100}×</span></h2><p class="in-status">${status}</p></div><button class="in-x" data-in="close" aria-label="Leave the territory" autofocus>&times;</button></header>
+  const unsaved = !sameDesign(design, designOf(t.outpost?.style));
+  return `<header class="in-h"><div><p class="label">${esc(s.name)} · ${theme.place}</p><h2 id="in-title" class="mono">${label(s.code, t.index)} <span class="tier-tag ${tier.key}">${tier.name} ${tier.weight / 100}×</span></h2><p class="in-status">${status}${unsaved ? ' · <b class="in-unsaved">previewing an unsaved design</b>' : ""}</p></div><button class="in-x" data-in="close" aria-label="Leave the territory" autofocus>&times;</button></header>
   <div class="in-bar"><div class="in-rooms" role="group" aria-label="Rooms">${ROOMS.map(([k, name]) => `<button data-room="${k}" aria-pressed="${k === roomKey}">${name}</button>`).join("")}</div>
     <div class="in-acts" role="group" aria-label="Things to do">${ACTIONS.map(([k, name]) => `<button data-do="${k}" ${k === "party" || k === "sunrise" ? `aria-pressed="${modes.has(k)}"` : ""} ${k === "sunrise" && roomKey !== "surface" ? "disabled" : ""}>${name}</button>`).join("")}</div></div>
-  <div class="in-stage" style="--in:${theme.glow}">${stage(snap, id, roomKey)}<p class="in-tip">${roomKey !== "surface" ? "Tap a robot" : t.owned ? "Tap a robot, or tap the floor to call the dog" : "Tap the robots, or the floor"}</p></div>
+  <div class="in-stage" style="--in:${theme.glow}">${stage(snap, id, roomKey, design)}<p class="in-tip">${roomKey === "bay" ? "Build your crew below" : roomKey !== "surface" ? "Tap a unit" : "Tap a unit, or tap the floor to move the " + petName[design.pet]}</p></div>
+  ${roomKey === "bay" ? builder(snap, t, design, note) : ""}
   <div class="in-foot"><div class="in-doors"><span class="label">Walk next door</span><div>${doors}</div></div>
     <div class="in-buy">${t.price !== undefined ? `<span class="subtle mono">≈ ${fmtEth(t.price, 6)} ETH</span>` : ""}<button class="btn btn-primary" data-in="act">${cta}</button></div></div>
   <p class="in-note">The robots are just for show. They don't mine or earn anything.</p>`;
@@ -183,7 +209,7 @@ const ROOM_LINES = {
   control: ["All screens are reading straight from the records.", "I file every change of owner.", "Zoom, enhance… yep, that's a hexagon.", "Quiet please, I'm monitoring."],
   workshop: ["One more head on the belt.", "Who ordered all these gears?", "Charging pods are comfy. Don't ask how I know.", "Assembly in progress. Mind your fingers."]
 };
-const PET_LINES = ["Beep! Woof!", "Tail motor at full speed.", "Did somebody say battery treats?"];
+const PET_LINES = ["Perimeter sweep clear.", "Tracking your signal.", "Battery nominal. Ready."];
 
 function say(svg, x, y, words) {
   const bubble = svg.querySelector("[data-say]"), text = bubble.querySelector("text"), rect = bubble.querySelector("rect");
@@ -205,14 +231,14 @@ function speak(bot) {
     say(bot.closest("svg"), at.x, at.y - 86, PET_LINES[turn % PET_LINES.length]);
   } else {
     const lines = !t.owned ? SLEEPY : ROOM_LINES[open.dataset.room] || THEMES[t.sectorId % 4].lines, i = Number(bot.dataset.bot);
-    say(bot.closest("svg"), Number(bot.dataset.x), Number(bot.dataset.y) - 118, `${nameOf(t.id, i)}: ${lines[(i + turn) % lines.length]}`);
+    say(bot.closest("svg"), Number(bot.dataset.x), Number(bot.dataset.y) - 118, `${unitName(open.design, t.id, i)} // ${lines[(i + turn) % lines.length]}`);
   }
   hop(bot);
 }
 
 /* Taps on the deck call the dog over. */
 function callPet(svg, e) {
-  const body = svg.querySelector("[data-pet-body]"); if (!body) return;
+  const body = svg.querySelector("[data-pet-body]"); if (!body || open.dataset.room === "bay") return;
   const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
   if (p.y < 316) return;
   const x = Math.round(Math.max(160, Math.min(640, p.x))), y = Math.round(Math.max(352, Math.min(468, p.y))), from = open.pet?.x ?? 468;
@@ -234,9 +260,9 @@ function perform(kind, button) {
   if (kind === "cheer") {
     const crew = [...svg.querySelectorAll(".in-bot")];
     crew.forEach((bot, i) => setTimeout(() => hop(bot), i * 90));
-    fx.innerHTML = Array.from({ length: 26 }, (_, i) => `<path class="in-pop" style="animation-delay:${(i % 9) * .08}s" transform="translate(${130 + (i * 151) % 545} ${250 + (i * 67) % 130})" d="M0 -9l2.6 6 6.4.6-4.8 4.4 1.5 6.4L0 4l-5.700 3.4 1.5-6.4-4.8-4.4 6.4-.6z" fill="${["#FFE08A", "#C6F432", "#6EE7FF"][i % 3]}"/>`).join("");
+    fx.innerHTML = Array.from({ length: 26 }, (_, i) => `<path class="in-pop" style="animation-delay:${(i % 9) * .08}s" transform="translate(${130 + (i * 151) % 545} ${250 + (i * 67) % 130})" d="M0 -9l8 4.500v9L0 9l-8-4.500v-9z" fill="none" stroke-width="2" stroke="${["#4DE8FF", "#C6F432", "#A78BFF"][i % 3]}"/>`).join("");
     const first = crew.find(b => b.hasAttribute("data-bot"));
-    if (first) say(svg, Number(first.dataset.x), Number(first.dataset.y) - 118, S.snap.territories[Number(open.dataset.id)].owned ? "Hooray!" : "Zzz… hooray… zzz");
+    if (first) say(svg, Number(first.dataset.x), Number(first.dataset.y) - 118, S.snap.territories[Number(open.dataset.id)].owned ? "All units responding." : "Standby units. No response.");
     return;
   }
   if (kind === "drop") {
@@ -260,16 +286,36 @@ export function openInterior(id, { path, onWalk, onAct }) {
   el.dataset.room = "surface";
   el.setAttribute("aria-labelledby", "in-title");
   const modes = () => ({ has: k => el.classList.contains(k) });
-  const redraw = (next, focus) => {
+  const savedDesign = tile => designOf(S.snap.territories[tile].outpost?.style);
+  el.design = savedDesign(id);
+  const redraw = (next, focus, note) => {
     el.pet = null; clearTimeout(el.hush);
-    el.innerHTML = content(S.snap, next, el.dataset.room, modes());
+    const top = el.scrollTop;
+    el.innerHTML = content(S.snap, next, el.dataset.room, modes(), el.design, note);
+    el.scrollTop = top;
     el.querySelector(focus)?.focus({ preventScroll: true });
   };
-  el.innerHTML = content(snap, id, "surface", modes());
+  async function save() {
+    const tile = Number(el.dataset.id), t = S.snap.territories[tile], o = t.outpost || { style: 0, name: "", message: "" }, design = { ...el.design };
+    if (S.wd.kind !== "idle") return;
+    el.querySelector('[data-in="save"]').disabled = true;
+    el.querySelector(".in-save p").textContent = "Confirm in your wallet, then wait for the network…";
+    // The billboard's text and accent are sent back unchanged: they share one on-chain record.
+    const ok = await saveOutpost(tile, packStyle(o.style, design), o.name, o.message);
+    if (ok) delete S.drafts[tile];
+    if (open !== el || Number(el.dataset.id) !== tile) return;
+    if (ok) el.design = savedDesign(tile);
+    redraw(tile, '[data-room="bay"]', ok ? "Design saved on-chain." : "Not saved. Close this window to see why, then try again.");
+  }
+  el.innerHTML = content(snap, id, "surface", modes(), el.design);
   document.body.appendChild(el);
   el.addEventListener("click", e => {
     if (e.target === el || e.target.closest('[data-in="close"]')) { el.close(); return; }
     const bot = e.target.closest(".in-bot"); if (bot) { speak(bot); return; }
+    const part = e.target.closest("button[data-part]");
+    if (part) { el.design = { ...el.design, [part.dataset.part]: Number(part.dataset.value) }; redraw(Number(el.dataset.id), `[data-part="${part.dataset.part}"][data-value="${part.dataset.value}"]`); return; }
+    if (e.target.closest('[data-in="undo"]')) { el.design = savedDesign(Number(el.dataset.id)); redraw(Number(el.dataset.id), '[data-room="bay"]'); return; }
+    if (e.target.closest('[data-in="save"]')) { save(); return; }
     const room = e.target.closest("button[data-room]");
     if (room) { el.dataset.room = room.dataset.room; redraw(Number(el.dataset.id), `[data-room="${room.dataset.room}"]`); return; }
     const act = e.target.closest("[data-do]"); if (act) { perform(act.dataset.do, act); return; }
@@ -277,6 +323,7 @@ export function openInterior(id, { path, onWalk, onAct }) {
     if (door) {
       const next = Number(door.dataset.walk);
       el.dataset.id = next;
+      el.design = savedDesign(next);
       onWalk?.(next);
       redraw(next, "[data-walk]");
       return;

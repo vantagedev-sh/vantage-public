@@ -1,5 +1,5 @@
-/* Inside a territory, and the robot that pops up on hover. */
-.inside{width:min(900px,calc(100vw - 24px),max(600px,calc((100dvh - 285px) * 1.6)));max-height:calc(100dvh - 24px);margin:auto;padding:0;overflow:auto;border:1px solid rgba(110,231,255,.35);border-radius:12px;background:#070B10;color:var(--fg);box-shadow:0 30px 100px -20px rgba(0,0,0,.9),0 0 60px -20px rgba(110,231,255,.5)}
+/* Inside a territory, and the unit that pops up on hover. */
+.inside{width:min(900px,calc(100vw - 24px),max(600px,calc((100dvh - 285px) * 1.6)));max-height:calc(100dvh - 24px);margin:auto;padding:0;overflow:auto;border:1px solid rgba(110,231,255,.35);border-radius:12px;background:#070B10;color:var(--fg);box-shadow:0 30px 100px -20px rgba(0,0,0,.9),0 0 60px -20px rgba(110,231,255,.5);color-scheme:dark;scrollbar-width:thin;scrollbar-color:#274453 transparent}
 .inside[open]{animation:in-enter .55s var(--ease)}
 .inside::backdrop{background:rgba(2,4,7,.82);backdrop-filter:blur(4px)}
 @keyframes in-enter{from{opacity:0;transform:scale(.25) rotateX(24deg)}60%{opacity:1}}
@@ -24,8 +24,14 @@
 /* Scene motion. Outer groups place things with attributes; inner groups are the ones animated. */
 .in-svg .in-bob{animation:in-bob 1.5s ease-in-out infinite alternate;animation-delay:var(--d)}
 @keyframes in-bob{to{transform:translateY(-3px)}}
-.in-svg .in-head{transform-box:fill-box;transform-origin:50% 100%;animation:in-look 4.6s ease-in-out infinite;animation-delay:var(--d)}
-@keyframes in-look{0%,38%,100%{transform:rotate(0)}48%,60%{transform:rotate(9deg)}72%,86%{transform:rotate(-8deg)}}
+.in-svg .in-head{animation:in-look 5.2s cubic-bezier(.8,0,.2,1) infinite;animation-delay:var(--d)}
+@keyframes in-look{0%,38%,100%{transform:translateX(0)}44%,60%{transform:translateX(2.5px)}68%,86%{transform:translateX(-2.5px)}}
+.in-visor{animation:in-visor 2.2s ease-in-out infinite alternate;animation-delay:var(--d)}
+@keyframes in-visor{to{transform:translateX(10px)}}
+.in-sensor,.in-tread{animation:in-flow 1.4s linear infinite}
+.in-core-light{animation:in-standby 1.8s ease-in-out infinite}
+.in-thrusters{animation:in-thrusters .9s ease-in-out infinite alternate}.in-thrusters.t2{animation-delay:-.45s}
+@keyframes in-thrusters{to{opacity:.3;translate:0 2px}}
 .in-eyes{animation:in-wink 3.7s infinite;animation-delay:var(--d)}
 @keyframes in-wink{0%,93%,100%{opacity:1}95%,97%{opacity:0}}
 .in-blink{animation:in-blink 1.3s steps(2,jump-none) infinite}
@@ -56,9 +62,9 @@
 @keyframes in-beam{to{opacity:.05}}
 .in-sleep{animation:in-snore 3s ease-in-out infinite alternate}
 @keyframes in-snore{to{transform:translateY(2px) rotate(-4deg)}}
-.in-zzz text{font:600 15px var(--mono);opacity:0;animation:in-zzz 3s linear infinite}
-.in-zzz text:nth-child(2){animation-delay:.8s}.in-zzz text:nth-child(3){animation-delay:1.6s}
-@keyframes in-zzz{20%{opacity:1}80%{opacity:0;transform:translate(8px,-14px)}}
+.in-zzz text{font:600 9px var(--mono);letter-spacing:.14em;fill:#8FB7C7}
+.in-standby{animation:in-standby 2.4s ease-in-out infinite}
+@keyframes in-standby{50%{opacity:.15}}
 .in-star{animation:in-blink 2.8s ease-in-out infinite}
 .in-ring{stroke-dashoffset:0;animation:in-ring 8s linear infinite}.in-ring.r2{animation-direction:reverse;animation-duration:5s}
 @keyframes in-ring{to{stroke-dashoffset:-216}}
@@ -87,12 +93,25 @@
 .in-bot:hover .in-hop{filter:drop-shadow(0 0 7px var(--in))}
 .in-bot:focus-visible .in-hop{filter:drop-shadow(0 0 3px #C6F432) drop-shadow(0 0 8px #C6F432)}
 .in-bot.hello .in-hop{animation:in-hello .7s var(--ease)}
-@keyframes in-hello{30%{transform:translateY(-26px)}55%{transform:translateY(0)}72%{transform:translateY(-9px)}}
-.in-say rect{fill:#F2FAFF;stroke:var(--in)}
-.in-say text{font:500 14px var(--sans);fill:#07131B}
+@keyframes in-hello{25%{transform:translateY(-6px);filter:brightness(1.8) drop-shadow(0 0 8px var(--in))}60%{transform:translateY(0)}}
+.in-say rect{fill:#04101A;fill-opacity:.94;stroke:var(--in);stroke-width:1.4}
+.in-say text{font:500 13px var(--mono);letter-spacing:.02em;fill:#DFF8FF}
 .in-say[hidden]{display:none}
 .in-sign{font:600 19px var(--mono)}
 .in-sub{font:500 13px var(--mono);fill:#CFE6F2;letter-spacing:.04em}
+
+/* Robot bay controls */
+.in-bay{display:grid;gap:7px;padding:12px 18px;border-bottom:1px solid rgba(110,231,255,.18)}
+.in-part-row{display:grid;grid-template-columns:84px 1fr;gap:10px;align-items:center}
+.in-part-row>div{display:flex;flex-wrap:wrap;gap:4px}
+.in-part-row button{display:inline-flex;gap:6px;align-items:center;padding:3px 9px;border:1px solid rgba(110,231,255,.22);border-radius:4px;font:11px var(--mono);color:#A9CBD8}
+.in-part-row button:hover{border-color:rgba(110,231,255,.65);color:#EAFBFF}
+.in-part-row button[aria-pressed="true"]{border-color:var(--lime);color:#fff;background:rgba(198,244,50,.14)}
+.in-part-row i{width:10px;height:10px;border-radius:2px;border:1px solid rgba(255,255,255,.35)}
+.in-save{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;margin-top:4px}
+.in-save p{flex:1 1 220px;font-size:11.5px;color:var(--fg-muted)}
+.in-unsaved{font-weight:500;color:#FFC24B}
+.inside[data-room="bay"] .in-doors{display:none}
 
 /* Rooms and things to do */
 .in-bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;padding:0 18px 10px}
@@ -124,8 +143,8 @@
 .in-off *{animation-play-state:paused!important}
 .in-pet{transition:transform 1s cubic-bezier(.45,.05,.35,1)}
 .in-petface{transition:transform .2s}
-.in-tail{transform-box:fill-box;transform-origin:100% 100%;animation:in-wag .28s ease-in-out infinite alternate}
-@keyframes in-wag{to{transform:rotate(34deg)}}
+.in-tail{transform-box:fill-box;transform-origin:100% 100%;animation:in-wag 1.6s ease-in-out infinite alternate}
+@keyframes in-wag{to{transform:rotate(16deg)}}
 .in-tap{transform-box:fill-box;transform-origin:center;animation:in-ping .7s ease-out forwards}
 .in-pop{opacity:0;animation:in-pop 1.4s ease-out forwards}
 @keyframes in-pop{0%{opacity:0;translate:0 24px;scale:.3}25%{opacity:1}100%{opacity:0;translate:0 -70px;scale:1.2}}
@@ -137,8 +156,8 @@
 .inside.party .in-confetti{display:inline}
 .in-bit{animation:in-bit linear infinite}
 @keyframes in-bit{from{transform:translateY(0) rotate(0)}to{transform:translateY(530px) rotate(2deg)}}
-.inside.party .in-stage .in-bot .in-hop{transform-box:fill-box;transform-origin:50% 100%;animation:in-dance .42s ease-in-out infinite alternate;animation-delay:var(--d)}
-@keyframes in-dance{from{transform:rotate(-9deg) translateY(0)}to{transform:rotate(9deg) translateY(-9px)}}
+.inside.party .in-stage .in-bot .in-hop{animation:in-dance .7s ease-in-out infinite alternate;animation-delay:var(--d)}
+@keyframes in-dance{from{transform:translateY(0);filter:drop-shadow(0 0 2px var(--in))}to{transform:translateY(-6px);filter:drop-shadow(0 0 9px var(--in))}}
 .inside.party .in-svg{animation:in-disco 3s linear infinite}
 @keyframes in-disco{50%{filter:hue-rotate(60deg) saturate(1.5)}}
 .in-dawn{opacity:0;transition:opacity 1.6s}
@@ -167,15 +186,15 @@
 @keyframes in-lamp{from{transform:rotate(-11deg)}to{transform:rotate(14deg)}}
 
 /* Hover: a little robot pops up on the lifted tile. */
-.cell .hit:hover+.tile::before,.cell .hit:focus-visible+.tile::before,button.tile:hover::before,button.tile:focus-visible::before{content:"";position:absolute;left:50%;bottom:62%;top:auto;right:auto;width:26px;height:30px;margin:0 0 0 -13px;border:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 30'%3E%3Cpath d='M13 6V2' stroke='%23CFF6FF' stroke-width='1.6'/%3E%3Ccircle cx='13' cy='2.4' r='2' fill='%23C6F432'/%3E%3Crect x='5' y='6' width='16' height='12' rx='5' fill='%23F2FAFF' stroke='%230A1117'/%3E%3Crect x='7.5' y='9' width='11' height='6' rx='3' fill='%230A1117'/%3E%3Ccircle cx='10.5' cy='12' r='1.5' fill='%236EE7FF'/%3E%3Ccircle cx='15.5' cy='12' r='1.5' fill='%236EE7FF'/%3E%3Crect x='7' y='18' width='12' height='9' rx='3' fill='%23C7D4DD' stroke='%230A1117'/%3E%3Cpath d='M7 21L2 17M19 21l5-4' stroke='%23F2FAFF' stroke-width='2.4' stroke-linecap='round'/%3E%3Crect x='6' y='26' width='14' height='4' rx='2' fill='%2350687A'/%3E%3C/svg%3E") center/contain no-repeat;box-shadow:none;pointer-events:none;z-index:3;animation:bot-pop .35s var(--ease),bot-bob .55s ease-in-out .35s infinite alternate}
+.cell .hit:hover+.tile::before,.cell .hit:focus-visible+.tile::before,button.tile:hover::before,button.tile:focus-visible::before{content:"";position:absolute;left:50%;bottom:62%;top:auto;right:auto;width:26px;height:30px;margin:0 0 0 -13px;border:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 30'%3E%3Cpath d='M13 6V2' stroke='%23D5E1E9' stroke-width='1.2'/%3E%3Cpath d='M11 2h4' stroke='%23C6F432' stroke-width='2'/%3E%3Cpath d='M7 6h12l2 4-2 5H7l-2-5z' fill='%238D9DAA' stroke='%2305090D'/%3E%3Cpath d='M7 9h12v3H7z' fill='%2305090D'/%3E%3Cpath d='M8 9.8h5v1.4H8z' fill='%234DE8FF'/%3E%3Cpath d='M5 17h16l-2.5 7-3 2h-5l-3-2z' fill='%238D9DAA' stroke='%2305090D'/%3E%3Cpath d='M10 19h6l-1.5 4h-3z' fill='%2305090D'/%3E%3Cpath d='M11.5 20h3l-1 2h-1z' fill='%234DE8FF'/%3E%3Cpath d='M5 18l-3 3 2 4M21 18l3-4-1-4M9 25l-3 2 1 3M17 25l3 2-1 3' fill='none' stroke='%23D5E1E9' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;box-shadow:none;pointer-events:none;z-index:3;animation:bot-pop .35s var(--ease),bot-bob .55s ease-in-out .35s infinite alternate}
 /* A tile you haven't claimed yet only has a sleeping robot on it. */
 .cell .hit:hover+.tile.av::before,.cell .hit:focus-visible+.tile.av::before,button.tile.av:hover::before,button.tile.av:focus-visible::before{filter:grayscale(1) brightness(.75);animation:bot-pop .35s var(--ease),bot-bob 1.4s ease-in-out .35s infinite alternate}
 .cube .cell .hit:hover+.tile.bb,.cube .cell .hit:focus-visible+.tile.bb{overflow:visible}
 @keyframes bot-pop{from{opacity:0;transform:translateY(10px) scale(.4)}}
-@keyframes bot-bob{to{transform:translateY(-4px) rotate(7deg)}}
+@keyframes bot-bob{to{transform:translateY(-4px)}}
 .tip-in{margin-top:4px;color:var(--lime);font-size:11px}
 
-@media (max-width:767px){.in-h{padding:10px 12px}.in-h h2{font-size:18px}.in-stage{overflow:hidden}.in-svg{width:128%;margin-left:-14%}.in-tip{display:none}.in-bar{padding:0 12px 8px;gap:6px}.in-bar button{padding:4px 8px;font-size:11px}.in-foot{padding:10px 12px 4px}.in-buy{width:100%;justify-content:space-between}.in-note{padding:6px 12px 12px}}
+@media (max-width:767px){.in-h{padding:10px 12px}.in-h h2{font-size:18px}.in-stage{overflow:hidden}.in-svg{width:128%;margin-left:-14%}.in-tip{display:none}.in-part-row{grid-template-columns:1fr;gap:3px}.in-bay{padding:10px 12px}.in-bar{padding:0 12px 8px;gap:6px}.in-bar button{padding:4px 8px;font-size:11px}.in-foot{padding:10px 12px 4px}.in-buy{width:100%;justify-content:space-between}.in-note{padding:6px 12px 12px}}
 @media (prefers-reduced-motion:reduce){.in-svg *,.cell .hit+.tile::before,button.tile::before{animation:none!important}.inside[open]{animation:none}.in-zzz text{opacity:1}}
 
 /* Leave room for the robot under the tooltip. */

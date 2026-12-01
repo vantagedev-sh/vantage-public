@@ -4,6 +4,7 @@ import { ago, eq, esc, fmtUsd, label, short } from "../lib/format.js";
 import { S } from "../state.js";
 import { tierOf } from "../data/tiers.js";
 import { neighborsOf } from "../data/social.js";
+import { docked, spares } from "./robots.js";
 
 const text = (x, y, value, cls = "in-term", anchor = "start") => `<text x="${x}" y="${y}" text-anchor="${anchor}" class="${cls}">${esc(value)}</text>`;
 /* A holographic screen with a title bar and a scan line. */
@@ -60,12 +61,10 @@ export function workshop(snap, t, c, bot, resting) {
   const pods = Array.from({ length: 5 }, (_, i) => {
     const x = 196 + i * 102, full = i < resting;
     return `<g transform="translate(${x} 244)"><rect x="-30" y="-92" width="60" height="100" rx="28" fill="${c}" fill-opacity="${full ? .13 : .04}" stroke="${c}" stroke-opacity=".75"/><rect x="-38" y="6" width="76" height="14" rx="4" fill="#1D2E3C" stroke="${c}" stroke-opacity=".6"/>
-      ${full ? `<g class="in-sleep" style="animation-delay:-${i * .6}s"><rect x="-13" y="-34" width="26" height="30" rx="6" fill="#56707F"/><rect x="-12" y="-54" width="24" height="18" rx="7" fill="#8FA6B5"/><rect x="-9" y="-50" width="18" height="9" rx="4" fill="#0A1117"/></g><rect class="in-charge" style="animation-delay:-${i * .45}s" x="-24" y="11" width="48" height="4" rx="2" fill="#C6F432"/>` : text(0, -34, "empty", "in-term in-term-s", "middle")}</g>`;
+      ${full ? `<g class="in-sleep" style="animation-delay:-${i * .6}s">${docked(bot.kit)}</g><rect class="in-charge" style="animation-delay:-${i * .45}s" x="-24" y="11" width="48" height="4" rx="2" fill="#C6F432"/>` : text(0, -34, "empty", "in-term in-term-s", "middle")}</g>`;
   }).join("");
   // Robot parts ride the belt toward the packing crate.
-  const part = [`<rect x="-12" y="-18" width="24" height="17" rx="7" fill="#E6EEF3"/><rect x="-9" y="-14" width="18" height="8" rx="4" fill="#0A1117"/>`,
-    `<rect x="-13" y="-23" width="26" height="22" rx="6" fill="#C7D4DD"/><rect x="-7" y="-16" width="14" height="8" rx="2" fill="${c}"/>`,
-    `<circle cy="-11" r="10" fill="none" stroke="#FFC24B" stroke-width="5" stroke-dasharray="5 3"/>`];
+  const part = spares(bot.kit);
   const belt = `<path d="M120 392h560" stroke="#24384A" stroke-width="22" stroke-linecap="round"/><path class="in-belt" d="M126 392h548" stroke="#4C6A80" stroke-width="3" stroke-dasharray="12 10"/>
     ${Array.from({ length: 6 }, (_, i) => `<g transform="translate(150 382)"><g class="in-part" style="animation-delay:-${i * 1.5}s">${part[i % 3]}</g></g>`).join("")}
     ${[160, 320, 480, 640].map(x => `<path d="M${x} 403v34" stroke="#31475A" stroke-width="7"/>`).join("")}

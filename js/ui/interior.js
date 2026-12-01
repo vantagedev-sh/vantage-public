@@ -9,6 +9,7 @@ import { billboard, neighborsOf } from "../data/social.js";
 import { controlRoom, workshop } from "./interiorRooms.js";
 import { PARTS, designOf, packStyle, sameDesign, swatchOf, unitName } from "../data/botDesign.js";
 import { companion, flyer, kitOf, limb, petName, robot } from "./robots.js";
+import { ENVIRONMENTS } from "./environments.js";
 import { saveOutpost } from "../wallet/transactions.js";
 
 /* One theme per sector, in the contract's order. */
@@ -70,13 +71,14 @@ function machine(sector, c) {
 function scene(snap, t, design) {
   const theme = THEMES[t.sectorId % 4], tier = tierOf(t.id).key, c = theme.glow, b = billboard(t);
   const shown = b && !b.hidden ? b : null, accent = shown ? accentOf(shown.style)[1] : c;
-  const stars = Array.from({ length: 36 }, (_, i) => `<circle class="in-star" style="animation-delay:-${(i % 9) * .4}s" cx="${(i * 197 + t.id * 53) % 780 + 10}" cy="${(i * 89 + t.id * 31) % 210 + 14}" r="${i % 5 ? 1.1 : 1.9}"/>`).join("");
+  const env = ENVIRONMENTS[t.sectorId % 4], world = env.draw(t, c);
+  const stars = !env.stars ? "" : Array.from({ length: 36 }, (_, i) => `<circle class="in-star" style="animation-delay:-${(i % 9) * .4}s" cx="${(i * 197 + t.id * 53) % 780 + 10}" cy="${(i * 89 + t.id * 31) % 210 + 14}" r="${i % 5 ? 1.1 : 1.9}"/>`).join("");
   const hex = "M400 236L650 306V404L400 474L150 404V306Z";
   const floor = `<path d="M150 306L400 376L650 306V404L400 474L150 404Z" fill="#0A1118" stroke="${c}" stroke-opacity=".35"/><path d="M400 376v98" stroke="${c}" stroke-opacity=".25"/>
     <path d="M400 236L650 306L400 376L150 306Z" fill="#101C26" stroke="${c}" stroke-width="2"/>
     <g stroke="${c}" stroke-opacity=".16">${[1, 2, 3, 4].map(i => `<path d="M${150 + i * 50} ${306 - i * 14}L${400 + i * 50} ${376 - i * 14}M${150 + i * 50} ${306 + i * 14}L${400 + i * 50} ${236 + i * 14}"/>`).join("")}</g>`;
   // A wider deck gives the robots room to stand in front of the machine.
-  const deck = `<ellipse cx="400" cy="372" rx="318" ry="92" fill="#0D1822" stroke="${c}" stroke-opacity=".45"/><ellipse class="in-ring" cx="400" cy="372" rx="266" ry="72" fill="none" stroke="${c}" stroke-opacity=".4" stroke-dasharray="3 12"/>`;
+  const deck = `<ellipse cx="400" cy="372" rx="318" ry="92" fill="${env.deck}" stroke="${c}" stroke-opacity=".45"/><ellipse class="in-ring" cx="400" cy="372" rx="266" ry="72" fill="none" stroke="${c}" stroke-opacity=".4" stroke-dasharray="3 12"/>`;
   const prestige = tier === "core"
     ? `<path class="in-beam" d="M372 330L330 0h140l-42 330z" fill="#FFC24B"/><ellipse class="in-ring" cx="400" cy="190" rx="178" ry="40" fill="none" stroke="#FFC24B" stroke-width="2" stroke-dasharray="40 14"/><ellipse class="in-ring r2" cx="400" cy="150" rx="132" ry="28" fill="none" stroke="#FFD97A" stroke-dasharray="6 10"/>`
     : tier === "prime" ? [[190, 320], [610, 320]].map(([x, y]) => `<path d="M${x} ${y}v-84" stroke="#9FB4C2" stroke-width="4"/><circle class="in-blink" cx="${x}" cy="${y - 88}" r="6" fill="#B79CFF"/><circle class="in-ping" cx="${x}" cy="${y - 88}" r="14" fill="none" stroke="#B79CFF"/>`).join("") : "";
@@ -91,42 +93,17 @@ function scene(snap, t, design) {
   const bot = botMaker(t, accent, design);
   const bots = crew.map(([job, x, y], i) => bot(job, i, x, y, job === "drone" ? 1 : 1.12)).join("");
   const pet = petAt(kitOf(design, accent), 468, 436);
-  return `<svg class="in-svg" viewBox="0 0 800 500" role="group" aria-label="Inside the ${theme.place}">
+  return `<svg class="in-svg" viewBox="0 0 800 500" role="group" aria-label="Inside the ${theme.place}" data-env="${env.key}">
     <defs><linearGradient id="in-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#04070B"/><stop offset="1" stop-color="${theme.sky}"/></linearGradient><linearGradient id="in-dawn-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16305E"/><stop offset=".42" stop-color="#8A4F86"/><stop offset=".68" stop-color="#F29B66"/><stop offset="1" stop-color="#2B1B22"/></linearGradient><radialGradient id="in-halo"><stop offset="0" stop-color="${c}" stop-opacity=".38"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient></defs>
-    <rect width="800" height="500" fill="url(#in-sky)"/><rect class="in-dawn" width="800" height="500" fill="url(#in-dawn-sky)"/><g class="in-stars" fill="#CFEFFF">${stars}</g>${faraway(t, c)}<ellipse cx="400" cy="330" rx="390" ry="170" fill="url(#in-halo)"/>
+    <rect width="800" height="500" fill="url(#in-sky)"/><rect class="in-dawn" width="800" height="500" fill="url(#in-dawn-sky)"/><g class="in-stars" fill="#CFEFFF">${stars}</g>${world.far}<ellipse cx="400" cy="330" rx="390" ry="170" fill="url(#in-halo)"/>
     <g opacity=".5">${floor}</g><path d="${hex}" fill="none" stroke="${c}" stroke-opacity=".1"/>${deck}${prestige}
     <g class="${t.owned ? "in-machine" : "in-holo"}" transform="translate(400 350)">${machine(t.sectorId % 4, c)}</g>
-    ${lamps(c)}${flag}${t.owned ? crates : ""}${cones}${sign}${bots}${pet}${nearby(t, c)}
+    ${lamps(c)}${flag}${t.owned ? crates : ""}${cones}${sign}${bots}${pet}${world.air}
     <g class="in-confetti" aria-hidden="true">${confetti()}</g><g data-fx pointer-events="none"></g>
     <g class="in-say" data-say hidden><rect rx="9" height="32"/><text y="21" text-anchor="middle"></text></g>
   </svg>`;
 }
-/* Everything far away: ribbons of light, a planet, a city with lit windows, shooting stars and traffic. */
-function faraway(t, c) {
-  const pick = (i, n) => (t.id * 31 + i * 97 + i * i * 13) % n;
-  // Each ribbon is several faint strokes of different widths, which reads as a soft glow without a blur filter.
-  const ribbons = [["M-90 120C140 40 250 190 420 110S700 40 890 130", c, ""], ["M-90 180C170 120 300 240 480 160S720 130 890 200", "#7A5CFF", " a2"]]
-    .map(([d, tone, extra]) => `<g class="in-aurora${extra}">${[78, 54, 34, 18, 6].map(width => `<path d="${d}" stroke="${tone}" stroke-width="${width}" stroke-opacity=".028"/>`).join("")}</g>`).join("");
-  const planet = `<g transform="translate(676 84)"><g class="in-planet"><circle r="38" fill="${c}" opacity=".22"/><circle r="38" fill="none" stroke="${c}" opacity=".65"/><path d="M-34 -14q34 14 68 0M-37 8q37 16 74 0" fill="none" stroke="${c}" opacity=".4"/><ellipse rx="66" ry="15" fill="none" stroke="#E6F7FF" stroke-opacity=".5" transform="rotate(-14)"/></g></g>
-    <circle class="in-planet" cx="104" cy="76" r="13" fill="#CFE6F2" opacity=".4"/>`;
-  let city = "";
-  for (let x = -6, i = 0; x < 806; i++) {
-    const width = 24 + pick(i, 27), height = 34 + pick(i + 5, 84), top = 318 - height;
-    city += `<rect x="${x}" y="${top}" width="${width}" height="${height}" fill="#0A141D" stroke="${c}" stroke-opacity=".28"/>`;
-    for (let row = 0; row < 3 && row * 17 + 14 < height; row++)
-      city += `<rect class="in-window" style="animation-delay:-${pick(i + row, 37) / 6}s" x="${x + 5 + pick(i + row, width - 14)}" y="${top + 9 + row * 17}" width="5" height="5" fill="${row % 2 ? "#FFE3A1" : c}"/>`;
-    if (i % 4 === 1) city += `<path d="M${x + width / 2} ${top}v-16" stroke="${c}" stroke-opacity=".6"/><circle class="in-blink" cx="${x + width / 2}" cy="${top - 18}" r="2.4" fill="#FF7A70"/>`;
-    x += width + 5;
-  }
-  const falling = [[120, 20, 0], [520, 6, 2.6], [330, 48, 4.9]].map(([x, y, d]) => `<path class="in-shoot" style="animation-delay:-${d}s" d="M${x} ${y}l-46 -17"/>`).join("");
-  const ship = (y, scale, speed, delay, back) => `<g transform="translate(0 ${y}) scale(${scale})"><g class="in-ship${back ? " back" : ""}" style="animation-duration:${speed}s;animation-delay:-${delay}s"><path d="M-34 0l18 -9h30l20 9 -20 7h-34z" fill="#1B2A37" stroke="${c}"/><path d="M-4 -9l10 -7h10l-4 7z" fill="#C7D4DD"/><circle class="in-blink" cx="22" cy="0" r="2.6" fill="#C6F432"/><path class="in-thrust" d="M-34 0h-30" stroke="${c}" stroke-width="4" stroke-linecap="round"/></g></g>`;
-  return `<g fill="none" stroke-linecap="round">${ribbons}</g>${planet}<g stroke="#E6F7FF" stroke-width="1.6" stroke-linecap="round">${falling}</g><g opacity=".75">${city}</g>${ship(132, 1, 17, 3 + t.id % 9, false)}${ship(206, .6, 25, 12, true)}`;
-}
-/* Close to the viewer: spotlights sweeping the deck and specks of light drifting up. */
-function nearby(t, c) {
-  const motes = Array.from({ length: 22 }, (_, i) => `<circle class="in-mote" style="animation-delay:-${(i * .73) % 7}s;animation-duration:${5 + i % 4}s" cx="${(i * 149 + t.id * 17) % 770 + 15}" cy="${330 + (i * 71) % 165}" r="${i % 4 ? 1.5 : 2.6}"/>`).join("");
-  return `<g fill="${c}" pointer-events="none">${motes}</g>`;
-}
+/* Spotlights sweeping the deck. */
 const lamps = c => [[64, 1], [736, -1]].map(([x, side]) => `<g transform="translate(${x} 452) scale(${side} 1)"><g class="in-lamp"><path d="M0 0L150 -330L250 -290Z" fill="${c}" opacity=".07"/></g><rect x="-9" y="-6" width="18" height="14" rx="4" fill="#31475A" stroke="${c}"/></g>`).join("");
 
 function botMaker(t, accent, design) {

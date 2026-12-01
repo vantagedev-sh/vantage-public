@@ -185,6 +185,29 @@
 .in-lamp{animation:in-lamp 6s ease-in-out infinite alternate}
 @keyframes in-lamp{from{transform:rotate(-11deg)}to{transform:rotate(14deg)}}
 
+/* Each sector's own surroundings. */
+.env-rain{animation:env-rain linear infinite}
+@keyframes env-rain{to{transform:translateY(440px)}}
+.env-strip{opacity:.85;animation:env-strip 4.5s ease-in-out infinite}
+@keyframes env-strip{50%{opacity:.5}}
+.env-probe{animation:env-probe 4s ease-in-out infinite alternate}
+@keyframes env-probe{from{transform:translateY(-70px)}to{transform:translateY(70px)}}
+.env-sun{animation:env-sun 4s ease-in-out infinite alternate}
+@keyframes env-sun{to{opacity:.05}}
+.env-pulse{stroke-dasharray:14 190;animation:env-pulse 2.8s linear infinite}
+@keyframes env-pulse{from{stroke-dashoffset:204}to{stroke-dashoffset:0}}
+.env-glint{opacity:0;animation:env-glint 5s ease-in-out infinite}
+@keyframes env-glint{0%,70%,100%{opacity:0;transform:translateX(0)}76%{opacity:.7}86%{opacity:0;transform:translateX(34px)}}
+.env-arc{opacity:0;animation:env-arc 2.6s steps(1) infinite}
+.env-arc.b{animation-delay:-2.45s}
+@keyframes env-arc{0%{opacity:1}6%{opacity:0}11%{opacity:.8}16%,100%{opacity:0}}
+.env-sway{animation:env-sway 4.5s ease-in-out infinite alternate}
+@keyframes env-sway{from{transform:rotate(-2.5deg)}to{transform:rotate(2.5deg)}}
+.env-glow{animation:env-glow 2.6s ease-in-out infinite alternate}
+@keyframes env-glow{to{opacity:.25}}
+.env-ripple{transform-box:fill-box;transform-origin:center;opacity:0;animation:env-ripple 4.2s ease-out infinite}
+@keyframes env-ripple{from{transform:scale(.2);opacity:.9}to{transform:scale(1.25);opacity:0}}
+
 /* Hover: a little robot pops up on the lifted tile. */
 .cell .hit:hover+.tile::before,.cell .hit:focus-visible+.tile::before,button.tile:hover::before,button.tile:focus-visible::before{content:"";position:absolute;left:50%;bottom:62%;top:auto;right:auto;width:26px;height:30px;margin:0 0 0 -13px;border:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 30'%3E%3Cpath d='M13 6V2' stroke='%23D5E1E9' stroke-width='1.2'/%3E%3Cpath d='M11 2h4' stroke='%23C6F432' stroke-width='2'/%3E%3Cpath d='M7 6h12l2 4-2 5H7l-2-5z' fill='%238D9DAA' stroke='%2305090D'/%3E%3Cpath d='M7 9h12v3H7z' fill='%2305090D'/%3E%3Cpath d='M8 9.8h5v1.4H8z' fill='%234DE8FF'/%3E%3Cpath d='M5 17h16l-2.5 7-3 2h-5l-3-2z' fill='%238D9DAA' stroke='%2305090D'/%3E%3Cpath d='M10 19h6l-1.5 4h-3z' fill='%2305090D'/%3E%3Cpath d='M11.5 20h3l-1 2h-1z' fill='%234DE8FF'/%3E%3Cpath d='M5 18l-3 3 2 4M21 18l3-4-1-4M9 25l-3 2 1 3M17 25l3 2-1 3' fill='none' stroke='%23D5E1E9' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;box-shadow:none;pointer-events:none;z-index:3;animation:bot-pop .35s var(--ease),bot-bob .55s ease-in-out .35s infinite alternate}
 /* A tile you haven't claimed yet only has a sleeping robot on it. */
@@ -195,7 +218,7 @@
 .tip-in{margin-top:4px;color:var(--lime);font-size:11px}
 
 @media (max-width:767px){.in-h{padding:10px 12px}.in-h h2{font-size:18px}.in-stage{overflow:hidden}.in-svg{width:128%;margin-left:-14%}.in-tip{display:none}.in-part-row{grid-template-columns:1fr;gap:3px}.in-bay{padding:10px 12px}.in-bar{padding:0 12px 8px;gap:6px}.in-bar button{padding:4px 8px;font-size:11px}.in-foot{padding:10px 12px 4px}.in-buy{width:100%;justify-content:space-between}.in-note{padding:6px 12px 12px}}
-@media (prefers-reduced-motion:reduce){.in-svg *,.cell .hit+.tile::before,button.tile::before{animation:none!important}.inside[open]{animation:none}.in-zzz text{opacity:1}}
+@media (prefers-reduced-motion:reduce){.in-svg *,.cell .hit+.tile::before,button.tile::before{animation:none!important}.inside[open]{animation:none}.in-zzz text{opacity:1}.env-rain{display:none}}
 
 /* Leave room for the robot under the tooltip. */
 .tip{margin-top:-26px}

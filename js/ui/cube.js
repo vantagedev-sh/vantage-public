@@ -6,12 +6,12 @@ import { shade, tint } from "./grid.js";
 import { billboard, billboards } from "../data/social.js";
 import { tierOf } from "../data/tiers.js";
 
-const PERSPECTIVE = 1400, TILT = -16, TURN = -20, SPIN = 7; // degrees, degrees, degrees per second
+const PERSPECTIVE = 1400, TILT = -16, TURN = -20, SPIN = 12; // degrees, degrees, degrees per second
 const cubes = new Map();
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
 function stateOf(id) {
-  if (!cubes.has(id)) cubes.set(id, { yaw: TURN - 12, pitch: -20, goal: null, spin: true, selected: null, face: null, hold: 0 });
+  if (!cubes.has(id)) cubes.set(id, { yaw: TURN - 12, pitch: -20, goal: null, spin: true, pinned: false, asked: false, selected: null, face: null, hold: 0 });
   return cubes.get(id);
 }
 const nearest = (angle, from) => angle + Math.round((from - angle) / 360) * 360;
@@ -21,7 +21,16 @@ export function showFace(id, face) {
   c.goal = { yaw: nearest(-face * 90 + TURN, c.yaw), pitch: TILT };
   c.hold = performance.now() + 6000;
 }
-export function toggleSpin(id) { const c = stateOf(id); c.spin = !c.spin; c.goal = null; c.hold = 0; return c.spin; }
+/* What the button shows. A selection pins the cube in place until it's cleared or Spin is pressed.
+   With reduced motion on, it only spins once someone asks for it. */
+const spinning = c => c.spin && !c.pinned && (!calm.matches || c.asked);
+const spinLabel = on => on ? "Stop spin" : "Spin";
+export function toggleSpin(id) {
+  const c = stateOf(id), on = !spinning(c);
+  c.spin = on; c.goal = null; c.hold = 0;
+  if (on) { c.pinned = false; c.asked = true; }
+  return on;
+}
 
 function tile(s, t, selected, highlight) {
   const b = billboard(t), initial = b?.name ? Array.from(b.name)[0] : "";
@@ -61,8 +70,10 @@ setInterval(() => {
 export function cube(snap, { id, selected = null, face = null, filter = "all", highlight = null } = {}) {
   const c = stateOf(id);
   const picked = selected !== null ? snap.territories[selected] : null;
+  const moved = selected !== c.selected || face !== c.face;
   if (selected !== c.selected) { c.selected = selected; if (picked) showFace(id, picked.sectorId); }
   if (face !== c.face) { c.face = face; if (face !== null) showFace(id, face); }
+  if (moved) c.pinned = selected !== null || face !== null;
   const owned = snap.territories.filter(t => t.owned).length;
   const sides = snap.sectors.slice(0, 4).map(s => {
     const tiles = snap.territories.filter(t => t.sectorId === s.id), n = tiles.filter(t => t.owned).length;
@@ -77,7 +88,7 @@ export function cube(snap, { id, selected = null, face = null, filter = "all", h
 
 export function cubeControls(snap, id) {
   const c = stateOf(id);
-  return `<div class="cube-ctl" role="toolbar" aria-label="Cube controls">${snap.sectors.slice(0, 4).map(s => `<button data-act="cubeface" data-cube-id="${id}" data-face="${s.id}" title="Show ${esc(s.name)}">${s.code}</button>`).join("")}<button data-act="cubespin" data-cube-id="${id}" aria-pressed="${c.spin}">${c.spin ? "Stop spin" : "Spin"}</button></div>`;
+  return `<div class="cube-ctl" role="toolbar" aria-label="Cube controls">${snap.sectors.slice(0, 4).map(s => `<button data-act="cubeface" data-cube-id="${id}" data-face="${s.id}" title="Show ${esc(s.name)}">${s.code}</button>`).join("")}<button data-act="cubespin" data-cube-id="${id}" aria-pressed="${spinning(c)}">${spinLabel(spinning(c))}</button></div>`;
 }
 
 export const cubeLegend = (mine) => `<ul class="legend cube-legend"><li><i class="k-av"></i>Available</li><li><i class="k-own"></i>Owned</li><li><i class="k-hot"></i>Contested</li>${mine ? '<li><i class="k-me"></i>Yours</li>' : ""}<li><i class="k-prime"></i>Prime 2×</li><li><i class="k-core"></i>Core 3×</li></ul>`;
@@ -104,7 +115,7 @@ function tick(now) {
       const k = calm.matches ? 1 : 1 - Math.pow(0.002, dt);
       c.yaw += (c.goal.yaw - c.yaw) * k; c.pitch += (c.goal.pitch - c.pitch) * k;
       if (Math.abs(c.goal.yaw - c.yaw) < 0.15 && Math.abs(c.goal.pitch - c.pitch) < 0.15) { c.yaw = c.goal.yaw; c.pitch = c.goal.pitch; c.goal = null; }
-    } else if (c.spin && !calm.matches && c.selected === null && c.face === null && now > c.hold && drag?.id !== id && !stage.matches(":hover") && !stage.contains(document.activeElement)) {
+    } else if (spinning(c) && now > c.hold && drag?.id !== id && !stage.matches(":hover") && !stage.querySelector(":focus-visible")) {
       c.yaw += SPIN * dt; c.pitch += (-20 - c.pitch) * dt;
     }
     paint(el, c);

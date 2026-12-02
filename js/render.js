@@ -10,7 +10,7 @@ import { onScrollNav, setupReveal } from "./ui/effects.js";
 import { mountCubes } from "./ui/cube.js";
 import { pageTitle } from "./pages/titles.js";
 
-let lastPath = null, lastSection = null;
+let lastPath = null, lastKey = null;
 export function render() {
   const { path, q } = route();
   const root = document.getElementById("root");
@@ -18,7 +18,7 @@ export function render() {
   const keepStage = document.activeElement?.closest?.("[data-cube-stage]")?.dataset.cubeStage;
   // Blocks already revealed stay visible when live data redraws the same page.
   const seen = path === lastPath ? [...root.querySelectorAll(".reveal")].map(el => el.classList.contains("shown")) : [];
-  if (path !== lastPath) { window.scrollTo(0, 0); S.navOpen = false; }
+  if (path !== lastPath) { window.scrollTo({ top: 0, behavior: "instant" }); S.navOpen = false; }
   stopHero();
   if (path.startsWith("/app")) root.innerHTML = appShell(path, q);
   else if (path === "/docs") root.innerHTML = siteNav() + docsPage() + siteFooter();
@@ -31,9 +31,10 @@ export function render() {
   setupReveal(); onScrollNav();
   document.title = pageTitle(path, S.snap);
   // Scroll to a linked documentation section once, not on every data refresh.
-  const section = path === "/docs" ? q.get("s") : null;
-  if (section && section !== lastSection) document.getElementById(section)?.scrollIntoView({ block: "start", behavior: "instant" });
-  lastSection = section;
+  // Judged by the whole address, so opening the same link twice scrolls both times.
+  const key = location.hash;
+  if (path === "/docs" && q.get("s") && key !== lastKey) document.getElementById(q.get("s"))?.scrollIntoView({ block: "start", behavior: "instant" });
+  lastKey = key;
   lastPath = path;
 }
 

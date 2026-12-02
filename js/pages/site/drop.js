@@ -20,6 +20,6 @@ export function dropSection() {
     <div class="reveal" style="margin-bottom:28px"><p class="label">Daily drops</p><h2 class="h2" style="max-width:680px">Every day at <span class="lime">02:00 UTC</span>, the pot is split among landholders.</h2><p class="muted" style="margin-top:14px;max-width:640px">Every hour you hold counts: the longer you've held since the last drop, the bigger your share of the next one. It's added to your rewards, ready to claim. Drops start after the presale. Not all land is equal: closer to the centre means more weight, and touching tiles add ${PAIR_WEIGHT} per pair.</p></div>
     ${clock}
     <div class="tier-cards">${tiers}</div>
-    <p class="faint" style="margin-top:14px;font-size:12px">Weight sets your share of a drop, not an amount. All unclaimed territories cost the same. Drop sizes depend on what gets deposited, can be zero, and are not guaranteed; token value can fall. A territory's share is divided by how long each owner held it between drops. The count starts again after every drop, so holding for more days doesn't raise the rate.</p>
+    <p class="faint" style="margin-top:14px;font-size:12px">Weight sets your share of a drop, not an amount. All unclaimed territories cost the same. Drop sizes depend on what gets deposited. A territory's share is divided by how long each owner held it between drops. The count starts again after every drop, so holding for more days doesn't raise the rate.</p>
   </div></section>`;
 }

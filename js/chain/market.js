@@ -1,8 +1,7 @@
 /* Contract reads: market snapshot, token details and acquisition events. */
-import { CONTRACT, DEPLOY_BLOCK, ROUTER, SPONSOR } from "../config.js";
+import { CONTRACT, DEPLOY_BLOCK, SPONSOR } from "../config.js";
 import { SEL, TOPIC_ACQUIRED } from "./abi.js";
 import { SECTOR_META, SECTOR_SIZE } from "../data/sectors.js";
-import { usdToWei } from "../lib/format.js";
 import { W, call, callAt, pad, padAddr, rpc, text, wAddr, words } from "./rpc.js";
 
 const TOTAL = SECTOR_META.length * SECTOR_SIZE;
@@ -12,49 +11,45 @@ const isZero = a => /^0x0{40}$/.test(a);
 let fixed = null;
 async function readFixed() {
   if (fixed) return fixed;
-  const [token, source, age, fee, step] = await Promise.all([SEL.token, SEL.priceSource, SEL.maxPriceAge, SEL.FEE_BPS, SEL.PRICE_STEP_BPS].map(s => call(s)));
-  const tokenAddr = wAddr(words(token)[0]);
-  let symbol = "VANTAGE";
-  try { const w = words(await callAt(tokenAddr, SEL.symbol)); symbol = text(w.slice(2).join(""), Number(W(w[1]))) || symbol; } catch {}
-  // Only the testnet price source has an owner; other sources simply don't answer.
-  let priceOwner = null;
-  try { priceOwner = wAddr(words(await callAt(wAddr(words(source)[0]), SEL.owner))[0]); } catch {}
-  return fixed = { priceOwner, token: tokenAddr, source: wAddr(words(source)[0]), maxPriceAge: Number(W(words(age)[0])), feeBps: Number(W(words(fee)[0])), stepBps: Number(W(words(step)[0])), symbol };
+  const [fee, step] = await Promise.all([SEL.FEE_BPS, SEL.PRICE_STEP_BPS].map(s => call(s)));
+  return fixed = { feeBps: Number(W(words(fee)[0])), stepBps: Number(W(words(step)[0])) };
 }
+
+/* Prices are fixed amounts of ETH. The site shows dollars using the contract's own rate:
+   unitWei is the wei value of $1, so ETH is worth 1e24 / unitWei dollars (6 decimals). */
+export const usdOf = (wei, unitWei) => wei * 1000000n / unitWei;
+let unitNow = 0n; // the contract's current wei per $1, used to show past payments in dollars
 
 export async function readMarket() {
   const f = await readFixed();
-  const [own, supply, st, list, outs, px, block] = await Promise.all([
-    call(SEL.owner), callAt(f.token, SEL.totalSupply), call(SEL.getState), call(SEL.getTerritories, pad(0) + pad(TOTAL)), call(SEL.getOutposts, pad(0) + pad(TOTAL)),
-    callAt(f.source, SEL.prices), rpc("eth_getBlockByNumber", ["latest", false])
+  const [own, st, list, outs, block] = await Promise.all([
+    call(SEL.owner), call(SEL.getState), call(SEL.getTerritories, pad(0) + pad(TOTAL)), call(SEL.getOutposts, pad(0) + pad(TOTAL)),
+    rpc("eth_getBlockByNumber", ["latest", false])
   ]);
-  const s = words(st).map(W), p = words(px).map(W);
-  const router = ROUTER ? await readRouter().catch(() => null) : null;
+  const s = words(st).map(W);
   const sponsors = SPONSOR ? await readSponsors().catch(() => null) : null;
-  const [ethUsd, tokenUsd, updatedAt] = p;
-  if (ethUsd === 0n) throw new Error("The contract's price source reports no ETH price.");
+  const unitWei = unitNow = s[2];
+  if (unitWei === 0n) throw new Error("The contract reports no ETH price.");
+  const ethUsd = 10n ** 24n / unitWei;
   const now = Number(BigInt(block.timestamp));
   const state = {
-    startTime: Number(s[0]), activationTime: Number(s[1]), level: Number(s[2]), candidateLevel: Number(s[3]), candidateSince: Number(s[4]),
-    claimPriceUsd: s[5], totalWeight: s[6], rewardPot: s[7], nextDrop: Number(s[8]), pendingHolderEth: s[9],
-    periodStart: Number(s[11]), dropWeightTime: s[12], now
+    startTime: Number(s[0]), activationTime: Number(s[1]), unitWei, totalWeight: s[3], rewardPot: s[4], nextDrop: Number(s[5]),
+    periodStart: Number(s[7]), dropWeightTime: s[8], started: s[0] !== 0n, now
   };
   const w = words(list), ow = words(outs), n = Number(W(w[1]));
   const territories = [];
   for (let id = 0; id < n; id++) {
-    const b = 2 + id * 4, owner = wAddr(w[b]), owned = !isZero(owner), priceUsd = W(w[b + 1]), o = 2 + id * 5;
+    const b = 2 + id * 4, owner = wAddr(w[b]), owned = !isZero(owner), price = W(w[b + 1]), o = 2 + id * 5;
     territories.push({
       id, sectorId: Math.floor(id / SECTOR_SIZE), index: id % SECTOR_SIZE, owned, owner: owned ? owner : null,
-      priceUsd, price: usdToWei(priceUsd, ethUsd), count: Number(W(w[b + 2])), last: Number(W(w[b + 3])),
+      priceUsd: usdOf(price, unitWei), price, count: Number(W(w[b + 2])), last: Number(W(w[b + 3])),
       outpost: decodeOutpost(ow.slice(o, o + 5))
     });
   }
   const sectors = SECTOR_META.map((m, id) => ({ id, ...m, first: id * SECTOR_SIZE, count: SECTOR_SIZE }));
   const snap = {
-    router, sponsors, source: "live", sectors, territories, feeBps: f.feeBps, stepBps: f.stepBps, paused: s[10] === 1n, state, token: f.token, symbol: f.symbol,
-    owner: wAddr(words(own)[0]), priceOwner: f.priceOwner, maxPriceAge: f.maxPriceAge, priceUpdatedAt: Number(updatedAt),
-    marketCapUsd: W(words(supply)[0]) * tokenUsd / 10n ** 30n,
-    ethUsd, tokenUsd, priceStale: tokenUsd === 0n || Number(updatedAt) > now || now - Number(updatedAt) > f.maxPriceAge
+    sponsors, source: "live", sectors, territories, feeBps: f.feeBps, stepBps: f.stepBps, paused: s[6] === 1n, state,
+    owner: wAddr(words(own)[0]), unitWei, ethUsd
   };
   await readDropTimes(snap).catch(() => {});
   return snap;
@@ -83,17 +78,6 @@ function decodeOutpost(w) {
 const num = (to, sel, args) => callAt(to, sel, args).then(h => W(words(h)[0]));
 const adr = (to, sel) => callAt(to, sel).then(h => wAddr(words(h)[0]));
 
-/* The contract that turns territory owners' ETH into VANTAGE rewards. */
-async function readRouter() {
-  const [holderAvailable, totalSpent, totalRewarded, totalGame, totalDirect] = await Promise.all(
-    [SEL.holderEth, SEL.totalEthSpent, SEL.totalRewarded, SEL.totalGameEth, SEL.totalDirectEth].map(s => num(ROUTER, s)));
-  const [operator, buyer, rewarder] = await Promise.all([adr(ROUTER, SEL.operator), adr(ROUTER, SEL.buyer), adr(CONTRACT, SEL.rewarder)]);
-  // Only the test buyer can give a quote; a real market adapter may not.
-  let quote = 0n, quoteable = true;
-  try { quote = await num(buyer, SEL.amountFor, pad(holderAvailable)); } catch { quoteable = false; }
-  return { address: ROUTER, holderAvailable, totalGame, totalDirect, totalSpent, totalRewarded, operator, buyer, rewarder, quote, quoteable };
-}
-
 /* Paid sector billboards: the terms, and the newest 100 requests. */
 const AD_STATUS = ["pending", "approved", "rejected", "cancelled", "takendown"];
 async function readSponsors() {
@@ -114,13 +98,9 @@ async function readSponsors() {
 export const readSponsorCredit = account => num(SPONSOR, SEL.credit, padAddr(account));
 
 /* Extra figures only the Admin page needs. */
-export async function readAdmin(snap) {
-  const f = await readFixed();
-  const bal = a => rpc("eth_getBalance", [a, "latest"]).then(BigInt);
-  const [treasury, eth, token, priceOwnerEth] = await Promise.all([
-    call(SEL.treasury), bal(CONTRACT), callAt(snap.token, SEL.balanceOf, padAddr(CONTRACT)), f.priceOwner ? bal(f.priceOwner) : null
-  ]);
-  return { treasury: wAddr(words(treasury)[0]), source: f.source, eth, token: W(words(token)[0]), priceOwnerEth };
+export async function readAdmin() {
+  const [treasury, eth] = await Promise.all([call(SEL.treasury), rpc("eth_getBalance", [CONTRACT, "latest"]).then(BigInt)]);
+  return { treasury: wAddr(words(treasury)[0]), eth };
 }
 
 /* A founder is any wallet with a presale claim. The counter never goes down, so "yes" is permanent,
@@ -133,12 +113,11 @@ export async function readFounders(wallets, presaleOver) {
   return new Map([...founderCache].map(([a, c]) => [a, c.yes]));
 }
 
-export async function readAccount(account, token) {
-  const a = padAddr(account);
-  const [acct, bal] = await Promise.all([call(SEL.getAccount, a), callAt(token, SEL.balanceOf, a)]);
+export async function readAccount(account) {
+  const acct = await call(SEL.getAccount, padAddr(account));
   const v = words(acct).map(W);
   const sponsorCredit = SPONSOR ? await readSponsorCredit(account).catch(() => 0n) : 0n;
-  return { sponsorCredit, weight: v[0], earned: v[1], ethCredit: v[2], tokenCredit: v[3], presaleClaims: Number(v[4]), dropWeightTime: v[5], tokenBalance: W(words(bal)[0]) };
+  return { sponsorCredit, weight: v[0], earned: v[1], ethCredit: v[2], presaleClaims: Number(v[3]), dropWeightTime: v[4] };
 }
 
 /* History is fetched once, then only new blocks. Robinhood Chain makes a block about every
@@ -179,12 +158,12 @@ async function scan() {
   return out;
 }
 
-/* TerritoryAcquired: indexed id, buyer, previousOwner; data paidInToken, priceUsd, paid, fee, nextPriceUsd. */
+/* TerritoryAcquired: indexed id, buyer, previousOwner; data paid, fee, nextPrice (all wei). */
 export function decodeAcquired(l) {
   const d = words(l.data).map(W), prev = wAddr(l.topics[3].slice(2)), territoryId = Number(BigInt(l.topics[1]));
   return {
     territoryId, sectorId: Math.floor(territoryId / SECTOR_SIZE), buyer: wAddr(l.topics[2].slice(2)), previousOwner: isZero(prev) ? null : prev,
-    inToken: d[0] === 1n, priceUsd: d[1], paid: d[2], fee: d[3], nextPriceUsd: d[4],
+    inToken: false, paid: d[0], fee: d[1], nextPrice: d[2], get priceUsd() { return unitNow ? usdOf(this.paid, unitNow) : 0n; },
     tx: l.transactionHash, block: BigInt(l.blockNumber), logIndex: Number(BigInt(l.logIndex)), ts: null
   };
 }

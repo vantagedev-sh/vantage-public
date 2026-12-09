@@ -21,5 +21,5 @@ export function leaderboardPage() {
   ${LIVE ? competition() : `<div class="panel">${notDeployed("The sector competition")}</div>`}
   <div class="intro" style="margin-top:40px"><div><h2>Player leaderboard</h2><p>Worked out from who owns what and every purchase recorded on the blockchain.</p></div>${srcTag(LIVE ? "live" : "unconfigured")}</div>
   <div class="scroll-x" style="margin-bottom:16px"><div class="seg" role="tablist">${M.map(m => `<button class="${S.metric === m[0] ? "on" : ""}" data-metric="${m[0]}" role="tab" aria-selected="${S.metric === m[0]}">${m[1]}</button>`).join("")}</div></div>
-  <div class="panel">${body}</div><p class="faint" style="margin-top:12px;font-size:11.5px">Acquisition value is the USD price of each purchase, whether it was paid in ETH or tokens.</p></div>`;
+  <div class="panel">${body}</div><p class="faint" style="margin-top:12px;font-size:11.5px">Acquisition value is the USD price of each purchase, paid in ETH.</p></div>`;
 }

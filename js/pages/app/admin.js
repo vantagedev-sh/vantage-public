@@ -1,6 +1,6 @@
 /* Owner dashboard and controls. The contract enforces every permission; this page only hides what would revert. */
-import { CONTRACT, LIVE, NET, ROUTER, SPONSOR } from "../../config.js";
-import { eq, esc, fmtEth, fmtToken, fmtUsd, short, unitsToText } from "../../lib/format.js";
+import { CONTRACT, LIVE, SPONSOR } from "../../config.js";
+import { eq, esc, fmtEth, fmtUsd, short, unitsToText } from "../../lib/format.js";
 import { leaderboard } from "../../data/stats.js";
 import { revenue } from "../../data/admin.js";
 import { calculatorPanel } from "./calculator.js";
@@ -9,26 +9,18 @@ import { addr, empty, skelRows, srcTag, stat } from "../../ui/components.js";
 import { snapOrLoading } from "./shared.js";
 import { duration, inPresale, saleBanner, when } from "./sale.js";
 import { button, field, form, note, panel, pill, rows } from "./adminParts.js";
-import { rewardsTab } from "./rewardsAdmin.js";
 import { sponsorsTab } from "./sponsorAdmin.js";
 
 export const isOwner = () => LIVE && !!S.snap && eq(S.snap.owner, S.account);
-export const isPriceOwner = () => LIVE && !!S.snap && NET.id !== 4663 && eq(S.snap.priceOwner, S.account);
-/* The reward contract has its own buyer wallet, and the sponsor board its own admin. */
-export const isRouterAdmin = () => LIVE && !!S.snap?.router && eq(S.snap.router.operator, S.account);
+/* The sponsor board has its own admin. */
 export const isSponsorAdmin = () => LIVE && !!S.snap?.sponsors && eq(S.snap.sponsors.admin, S.account);
-export const canAdmin = () => isOwner() || isPriceOwner() || isRouterAdmin() || isSponsorAdmin();
-
-const WEEK = 7 * 86400;
+export const canAdmin = () => isOwner() || isSponsorAdmin();
 
 /* ── Status that needs attention, worst first ── */
 function alerts(sn) {
-  const out = [], left = sn.priceUpdatedAt + sn.maxPriceAge - sn.state.now;
-  if (sn.priceStale) out.push(["bad", "Prices are stale, so nobody can buy. Update the price source."]);
-  else if (left < WEEK) out.push(["warn", `Prices expire in ${duration(left)}. Update them before then or buying stops.`]);
+  const out = [];
+  if (!sn.state.started) out.push(["warn", "The presale hasn't started. Open Controls and press Start presale when you're ready."]);
   if (sn.paused) out.push(["warn", "Acquisitions are paused."]);
-  const d = S.adminData;
-  if (d && NET.id !== 4663 && d.priceOwnerEth !== null && d.priceOwnerEth < 10n ** 14n) out.push(["warn", "The price-source wallet is low on ETH for gas."]);
   return out.map(([level, text]) => `<p class="alert ${level}" role="alert">${text}</p>`).join("");
 }
 
@@ -39,13 +31,12 @@ function overviewTab(sn) {
   const r = revenue(S.events), owned = sn.territories.filter(t => t.owned).length;
   const holders = leaderboard(sn.territories, S.events, "territories").filter(h => h.owned > 0);
   const d = S.adminData, st = sn.state;
-  const expires = sn.priceUpdatedAt + sn.maxPriceAge - st.now;
   return `<div class="panel"><div class="stats g5">${stat("Claimed", owned + "/" + sn.territories.length)}${stat("Holders", holders.length)}${stat("Acquisitions", r.claims + r.takeovers, r.claims + " claims · " + r.takeovers + " takeovers")}${stat("Volume", fmtUsd(r.volumeUsd), "all purchases")}${stat("Buyers ever", r.wallets.size, "unique wallets")}</div></div>
   <div class="admin-grid mt">
-    ${panel("Treasury earnings", rows([["Earned in ETH", fmtEth(r.eth, 6) + " ETH"], ["Earned in " + esc(sn.symbol), fmtToken(r.token, sn.symbol)], ["Treasury wallet", addr(d?.treasury || sn.owner)]]) + note("Lifetime credits from first claims and the treasury's share of takeover fees, including anything already withdrawn."))}
-    ${panel("Funds in the contract", d ? rows([["ETH held", fmtEth(d.eth, 6) + " ETH"], [esc(sn.symbol) + " held", fmtToken(d.token, sn.symbol)], ["Holder ETH not yet delivered", fmtEth(st.pendingHolderEth, 6) + " ETH"]]) + note("These balances include money owed to sellers and holders. It isn't all yours.") : skelRows(3))}
-    ${panel("Next reward drop", rows([["When", when(st.nextDrop) + " (02:00 UTC)"], ["In the pot", fmtToken(st.rewardPot, sn.symbol)], ["Status", st.rewardPot === 0n ? pill("", "Nothing deposited") : st.totalWeight === 0n ? pill("warn", "Waiting for holders") : pill("good", "Ready to drop")], ["Total holder weight", st.totalWeight.toString()]]))}
-    ${panel("Price feed", rows([["Status", sn.priceStale ? pill("bad", "Stale") : expires < WEEK ? pill("warn", "Expires soon") : pill("good", "Fresh")], ["USD per ETH", unitsToText(sn.ethUsd, 6)], ["USD per " + esc(sn.symbol), unitsToText(sn.tokenUsd, 18)], ["Expires", sn.priceStale ? "Expired" : "in " + duration(expires)], ["Can be updated by", sn.priceOwner ? addr(sn.priceOwner) : "External source"]]))}
+    ${panel("Treasury earnings", rows([["Earned in ETH", fmtEth(r.eth, 6) + " ETH"], ["Treasury wallet", addr(d?.treasury || sn.owner)]]) + note("Lifetime credits from first claims and the treasury's share of takeover fees, including anything already withdrawn."))}
+    ${panel("Funds in the contract", d ? rows([["ETH held", fmtEth(d.eth, 6) + " ETH"]]) + note("This includes money owed to sellers and holders. It isn't all yours.") : skelRows(2))}
+    ${panel("Next reward drop", rows([["When", st.started ? when(st.nextDrop) + " (02:00 UTC)" : "After the presale starts"], ["In the pot", fmtEth(st.rewardPot, 6) + " ETH"], ["Status", st.rewardPot === 0n ? pill("", "Nothing deposited") : st.totalWeight === 0n ? pill("warn", "Waiting for holders") : pill("good", "Ready to drop")], ["Total holder weight", st.totalWeight.toString()]]))}
+    ${panel("ETH price", rows([["USD per ETH", unitsToText(sn.ethUsd, 6)], ["Presale", !st.started ? pill("warn", "Not started") : inPresale(sn) ? pill("good", "Open until " + when(st.activationTime)) : pill("", "Ended")]]) + note("Prices are fixed amounts of ETH. This is the dollar rate they were set at."))}
   </div>
   <div class="panel mt"><div class="panel-h"><h2>Top holders</h2></div>${!holders.length ? empty("No holders yet") : `<div class="scroll-x"><table style="min-width:480px"><thead><tr><th>#</th><th>Wallet</th><th class="r">Territories</th><th class="r">Share</th><th class="r">Spent</th></tr></thead><tbody>${holders.slice(0, 10).map((h, i) => `<tr><td class="mono subtle">${i + 1}</td><td>${addr(h.account)}</td><td class="mono tab r">${h.owned}</td><td class="mono tab r">${(h.owned / sn.territories.length * 100).toFixed(1)}%</td><td class="mono tab r">${fmtUsd(h.value)}</td></tr>`).join("")}</tbody></table></div>`}</div>`;
 }
@@ -53,25 +44,24 @@ function overviewTab(sn) {
 function controlsTab(sn) {
   const st = sn.state, a = S.acct, panels = [];
   if (isOwner()) {
+    panels.push(panel("Presale", st.started
+      ? rows([["Started", when(st.startTime)], ["Takeovers open", when(st.activationTime)], ["Status", inPresale(sn) ? pill("good", "Presale running") : pill("", "Presale over")]])
+      : `<p class="muted" style="font-size:13px;margin-bottom:12px">The presale hasn't started, so nobody can claim a territory yet. Starting it is permanent and can be done once.</p>${button("startpresale", "Start presale", 'data-act="startpresale"', "btn-primary")}` + note("Takeovers open 2 days after you press this, and the first reward drop is the first 02:00 UTC after that.")));
     panels.push(panel("Acquisitions", `<p class="muted" style="font-size:13px;margin-bottom:12px">Currently <b>${sn.paused ? "paused" : "open"}</b>. Pausing never blocks withdrawals or reward claims.</p>${button("pause", sn.paused ? "Resume acquisitions" : "Pause acquisitions", `data-act="pause" data-value="${sn.paused ? 0 : 1}"`)}`));
-    panels.push(panel("Deposit rewards", form("deposit", field("deposit", "Amount in " + esc(sn.symbol), "", "e.g. 1000") + button("deposit", "Deposit") + note(`Your wallet holds ${a ? fmtToken(a.tokenBalance, sn.symbol) : "—"}. Exactly this amount joins the pot for the next 02:00 UTC drop${inPresale(sn) ? ", the first one after the presale" : ""}. You may be asked to approve exactly this amount first.`))));
-    panels.push(panel("ETH takeover rewards", `<div style="margin-bottom:12px">${stat("Waiting to be delivered", fmtEth(st.pendingHolderEth, 6), "ETH")}</div>${st.pendingHolderEth > 0n && sn.router?.rewarder === sn.router?.address && sn.router ? button("flush", "Send to reward contract", 'data-act="flush"') : ""}` + note("The holders' share of each ETH takeover goes to the reward contract automatically. If no reward contract is set, or delivery fails, it waits here. Nobody, including the owner, can withdraw it from the game.")));
+    panels.push(panel("Dollar rate for prices", form("prices", field("ethUsd", "USD per ETH", unitsToText(sn.ethUsd, 6)) + button("prices", "Update prices") + note("Prices are fixed amounts of ETH. This sets how much ETH $1 is worth and re-prices unclaimed territories only. Territories already owned keep their price. Buyers are protected by a maximum price in their wallet."))));
   }
   if (S.adminData && eq(S.adminData.treasury, S.account) && a)
-    panels.push(panel("Your treasury balance", rows([["ETH to withdraw", fmtEth(a.ethCredit, 6) + " ETH"], [esc(sn.symbol) + " to withdraw", fmtToken(a.tokenCredit, sn.symbol)]]) + `<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">${button("withdrawEth", "Withdraw ETH", `data-act="withdraw" data-kind="withdrawEth" ${a.ethCredit === 0n ? "disabled" : ""}`, a.ethCredit > 0n ? "btn-primary" : "btn-secondary")}${button("withdrawToken", "Withdraw tokens", `data-act="withdraw" data-kind="withdrawToken" ${a.tokenCredit === 0n ? "disabled" : ""}`, a.tokenCredit > 0n ? "btn-primary" : "btn-secondary")}</div>` + note("This wallet is the treasury. The balance also includes any sale proceeds or unused payment credited to it.")));
-  if (isPriceOwner()) panels.push(panel("Test price source", form("prices", field("ethUsd", "USD per ETH", unitsToText(sn.ethUsd, 6)) + field("tokenUsd", "USD per token", unitsToText(sn.tokenUsd, 18)) + button("prices", "Update prices") + note(`Last updated ${when(sn.priceUpdatedAt)}. Purchases stop when prices are ${duration(sn.maxPriceAge)} old; saving, even unchanged, resets that clock. Test networks only.`))));
-  else if (sn.priceOwner) panels.push(panel("Test price source", `<p class="muted" style="font-size:13px">Only ${addr(sn.priceOwner)} can update prices. That can't be changed on this deployment. Connect that wallet to see the price form.</p>`));
-  panels.push(panel("Price level", `<p class="muted" style="font-size:13px;margin-bottom:12px">Level ${st.level} of 3. Unclaimed price: ${fmtUsd(st.claimPriceUsd)}. Market cap at the current token price: ${fmtUsd(sn.marketCapUsd)}.</p>${inPresale(sn) ? note("Market-cap checks start when the presale ends.") : button("checkpoint", "Check market cap now", 'data-act="checkpoint"')}`));
-  if (isOwner()) panels.push(panel("Transfer ownership", form("transfer", `<label>New owner address<input name="newOwner" autocomplete="off" spellcheck="false" value="${esc(S.drafts.newOwner ?? "")}" placeholder="0x…"></label>` + button("transfer", "Transfer ownership…", "", "btn-danger") + note("The new owner gets every owner control and you lose them. It doesn't move the treasury or the price source. A wrong address can't be undone."))));
-  if (isOwner() || isRouterAdmin()) panels.unshift(calculatorPanel(sn));
+    panels.push(panel("Your treasury balance", rows([["ETH to withdraw", fmtEth(a.ethCredit, 6) + " ETH"]]) + `<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">${button("withdrawEth", "Withdraw ETH", `data-act="withdraw" data-kind="withdrawEth" ${a.ethCredit === 0n ? "disabled" : ""}`, a.ethCredit > 0n ? "btn-primary" : "btn-secondary")}</div>` + note("This wallet is the treasury. The balance also includes any sale proceeds or unused payment credited to it.")));
+  if (isOwner()) panels.push(panel("Transfer ownership", form("transfer", `<label>New owner address<input name="newOwner" autocomplete="off" spellcheck="false" value="${esc(S.drafts.newOwner ?? "")}" placeholder="0x…"></label>` + button("transfer", "Transfer ownership…", "", "btn-danger") + note("The new owner gets every owner control and you lose them. It doesn't move the treasury. A wrong address can't be undone."))));
+  if (isOwner()) panels.unshift(calculatorPanel(sn));
   return `<div class="admin-grid">${panels.join("")}</div>`;
 }
 
 function contractTab(sn) {
   const copy = a => `<span class="copyrow">${addr(a)}<button class="btn btn-ghost btn-sm" data-act="copy" data-text="${a}" aria-label="Copy address ${short(a)}">Copy</button></span>`;
   return `<div class="admin-grid">
-    ${panel("Addresses", rows([["Game contract", copy(CONTRACT)], ["Token", copy(sn.token)], ["Price source", copy(S.adminData?.source || CONTRACT)], ["Owner", copy(sn.owner)], ["Treasury", S.adminData ? copy(S.adminData.treasury) : "—"]]))}
-    ${panel("Fixed rules", rows([["Presale price", "$1.00"], ["Level prices", "$1 · $3 · $5 · $8"], ["Presale limit", "5 per wallet"], ["Presale ends", when(sn.state.activationTime)], ["Takeover price step", "+" + sn.stepBps / 100 + "%"], ["Takeover fee", sn.feeBps / 100 + "% (80% to holders)"]]) + note("These are built into the contract. Changing them means deploying a new contract."))}
+    ${panel("Addresses", rows([["Game contract", copy(CONTRACT)], ["Owner", copy(sn.owner)], ["Treasury", S.adminData ? copy(S.adminData.treasury) : "—"]]))}
+    ${panel("Fixed rules", rows([["Presale prices", "Standard $2 · Prime $3 · Core $4"], ["Unclaimed after presale", "double"], ["Presale limit", "5 per wallet"], ["Presale ends", sn.state.started ? when(sn.state.activationTime) : "2 days after it starts"], ["Takeover price step", "+" + sn.stepBps / 100 + "%"], ["Takeover fee", sn.feeBps / 100 + "% (80% to holders)"]]) + note("These are built into the contract. Changing them means deploying a new contract."))}
     ${panel("Export", `<p class="muted" style="font-size:13px;margin-bottom:12px">Download all ${S.events.length} acquisitions as a spreadsheet file (CSV). Older entries may not include a time.</p><button class="btn btn-secondary btn-sm" data-act="export" ${S.evLoading || S.evErr ? "disabled" : ""}>Download activity CSV</button>`)}
   </div>`;
 }
@@ -80,9 +70,9 @@ export function adminPage() {
   const head = `<div class="intro"><div><h2>Admin</h2><p>Dashboard and controls for the contract owner. Every control is a wallet transaction.</p></div>${srcTag(LIVE ? "live" : "unconfigured")}</div>`;
   if (!LIVE) return `<div class="page">${head}<div class="panel">${empty("Admin needs a live deployment")}</div></div>`;
   const w = snapOrLoading(); if (w) return w;
-  if (!canAdmin()) return `<div class="page">${head}<div class="panel">${empty("Owner wallet required", S.account ? "The connected wallet doesn't own this contract or its test price source." : "Connect the owner wallet to continue.", S.account ? "" : '<button class="btn btn-primary btn-sm" data-act="connect">Connect wallet</button>')}</div></div>`;
-  const sn = S.snap, tabs = [["overview", "Overview"], ["controls", "Controls"], ...(ROUTER ? [["rewards", "Takeover rewards"]] : []), ...(SPONSOR ? [["sponsors", "Sponsor ads"]] : []), ["contract", "Contract & data"]];
+  if (!canAdmin()) return `<div class="page">${head}<div class="panel">${empty("Owner wallet required", S.account ? "The connected wallet doesn't own this contract." : "Connect the owner wallet to continue.", S.account ? "" : '<button class="btn btn-primary btn-sm" data-act="connect">Connect wallet</button>')}</div></div>`;
+  const sn = S.snap, tabs = [["overview", "Overview"], ["controls", "Controls"], ...(SPONSOR ? [["sponsors", "Sponsor ads"]] : []), ["contract", "Contract & data"]];
   const tab = tabs.some(t => t[0] === S.adminTab) ? S.adminTab : "overview";
-  const body = { overview: overviewTab, controls: controlsTab, rewards: rewardsTab, sponsors: sponsorsTab, contract: contractTab }[tab](sn);
+  const body = { overview: overviewTab, controls: controlsTab, sponsors: sponsorsTab, contract: contractTab }[tab](sn);
   return `<div class="page">${saleBanner(sn)}${head}${alerts(sn)}<div class="seg" role="tablist" style="margin-bottom:16px">${tabs.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-act="admintab" data-value="${k}" role="tab" aria-selected="${tab === k}">${l}</button>`).join("")}</div>${body}</div>`;
 }

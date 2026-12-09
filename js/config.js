@@ -8,9 +8,8 @@
    ════════════════════════════════════════════════════════════════════ */
 export const CONFIG = {
   network: "testnet",      // "testnet" (46630), "mainnet" (4663) or "local" (Anvil, 31337)
-  contract: "0x86A42c4daA4C2Db596095A34fA8de9655ac6ffC9",            // e.g. "0x1234…" — your deployed VantageTerritories address
-  deployBlock: "159475709",         // block number the contract was deployed in, e.g. "1234567"
-  rewardRouter: "0x5f5Bc649c38B948f22B14A377Fd78b18Fc820fFf",      // optional: RewardRouter address (turns holders' ETH into VANTAGE rewards)
+  contract: "0x64efe495131e8af5637ca6e6b3f0c0b46dddd753",            // e.g. "0x1234…" — your deployed VantageTerritories address
+  deployBlock: "162990244",         // block number the contract was deployed in, e.g. "1234567"
   sponsorBoard: "",        // optional: SponsorBoard address (paid sector billboards); empty hides the feature
   hiddenOutposts: [],    // optional: territory ids whose billboard text the site must not show, e.g. [12, 70]
   rpcUrl: "",              // optional: your Alchemy/provider URL; empty = official public RPC
@@ -27,5 +26,4 @@ export const RPC_URL = CONFIG.rpcUrl || NET.rpc;
 export const CONTRACT = /^0x[0-9a-fA-F]{40}$/.test(CONFIG.contract) ? CONFIG.contract.toLowerCase() : null;
 export const DEPLOY_BLOCK = /^\d+$/.test(CONFIG.deployBlock) ? BigInt(CONFIG.deployBlock) : null;
 export const LIVE = !!CONTRACT;
-export const ROUTER = LIVE && /^0x[0-9a-fA-F]{40}$/.test(CONFIG.rewardRouter) ? CONFIG.rewardRouter.toLowerCase() : null;
-export const SPONSOR = ROUTER && /^0x[0-9a-fA-F]{40}$/.test(CONFIG.sponsorBoard) ? CONFIG.sponsorBoard.toLowerCase() : null;
+export const SPONSOR = LIVE && /^0x[0-9a-fA-F]{40}$/.test(CONFIG.sponsorBoard) ? CONFIG.sponsorBoard.toLowerCase() : null;

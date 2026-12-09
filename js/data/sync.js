@@ -27,7 +27,7 @@ export async function refreshAccount() {
   if (!S.account) return;
   try { S.balance = BigInt(await rpc("eth_getBalance", [S.account, "latest"])); } catch {}
   if (LIVE && S.snap) try {
-    const account = S.account, a = await readAccount(account, S.snap.token);
+    const account = S.account, a = await readAccount(account);
     if (account === S.account) S.acct = a;
   } catch {}
   if (LIVE) await refreshAdmin();

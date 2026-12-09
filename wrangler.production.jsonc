@@ -1,0 +1,10 @@
+// Cloudflare Worker settings for the production site (static files only).
+// Only dist/ is published. Build it first:
+//   rm -rf dist && mkdir -p dist && cp -r index.html css js dist/
+// Deploy with: npx wrangler deploy --config wrangler.production.jsonc
+// Add your custom domain in the Cloudflare dashboard (Workers > vantage > Settings > Domains).
+{
+  "name": "vantage",
+  "compatibility_date": "2026-11-27",
+  "assets": { "directory": "./dist" }
+}

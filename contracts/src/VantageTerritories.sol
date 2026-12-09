@@ -1,38 +1,38 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
-import {IERC20, IPriceSource, IHolderSink} from "./Interfaces.sol";
-
 /// @title VantageTerritories
-/// @notice 256 hex territories (4 sectors of 8x8) bought with ETH or VANTAGE at USD prices.
-///         Takeover fees and owner deposits are shared with holders by weight and time held.
-/// @dev    UNAUDITED. Built for testnet. USD values use 6 decimals; token price uses 18.
+/// @notice 256 hex territories (4 sectors of 8x8) bought with ETH. Takeover fees are shared with
+///         holders, in ETH, by weight and time held.
+/// @dev    UNAUDITED. Prices are fixed amounts of ETH set by the owner (`unitWei` = wei per $1);
+///         there is no price feed.
 contract VantageTerritories {
     // ───────────────────────── Constants ─────────────────────────
     uint256 public constant TERRITORY_COUNT = 256;
     uint256 public constant SECTOR_SIZE = 64;
     uint256 private constant ROW = 8;
 
-    uint256 public constant PRESALE_PRICE = 1e6; // $1
+    // Claim price in dollars by tier: Standard $2, Prime $3, Core $4 in the presale, doubled after.
+    uint256 public constant AFTER_PRESALE_MULTIPLIER = 2;
     uint256 public constant PRESALE_WALLET_LIMIT = 5;
     uint256 public constant PRICE_STEP_BPS = 2000; // +20% per acquisition
     uint256 public constant FEE_BPS = 500; // 5% of a takeover
     uint256 public constant REWARD_SHARE_BPS = 8000; // 80% of that fee
     uint256 public constant DROP_PERIOD = 1 days;
     uint256 public constant DROP_OFFSET = 2 hours; // rewards drop at 02:00 UTC
-    uint256 public constant LEVEL_HOLD = 1 hours;
     // Reward weight by position. Per sector: 4 Core tiles, 12 Prime tiles around them, 48 Standard.
     uint256 public constant STANDARD_WEIGHT = 100;
     uint256 public constant PRIME_WEIGHT = 200;
     uint256 public constant CORE_WEIGHT = 300;
     uint256 public constant NEIGHBOR_WEIGHT = 10;
+    uint256 public constant MAX_BOOST_BPS = 1000; // a booster can add at most +10% of a tile's own weight
     uint256 private constant PRECISION = 1e18;
     uint256 private constant BPS = 10_000;
 
     // ───────────────────────── Types ─────────────────────────
     struct Territory {
         address owner;
-        uint96 priceUsd; // takeover price once owned; unused while unowned
+        uint96 priceWei; // takeover price once owned; unused while unowned
         uint32 count; // times acquired
         uint40 since; // when the current owner acquired it
     }
@@ -46,16 +46,12 @@ contract VantageTerritories {
     }
 
     struct State {
-        uint256 startTime;
-        uint256 activationTime;
-        uint256 level;
-        uint256 candidateLevel;
-        uint256 candidateSince;
-        uint256 claimPriceUsd;
+        uint256 startTime; // 0 until the owner starts the presale
+        uint256 activationTime; // when takeovers open
+        uint256 unitWei; // wei per $1
         uint256 totalWeight;
-        uint256 rewardPot; // tokens waiting for the next drop
+        uint256 rewardPot; // ETH waiting for the next drop
         uint256 nextDrop; // when the pot is due
-        uint256 pendingHolderEth;
         uint256 paused;
         uint256 periodStart; // holding time counts from here to nextDrop
         uint256 dropWeightTime; // everyone's weight x seconds at nextDrop, if nothing changes
@@ -65,7 +61,6 @@ contract VantageTerritories {
         uint256 weight;
         uint256 earned;
         uint256 ethCredit;
-        uint256 tokenCredit;
         uint256 presaleClaims;
         uint256 dropWeightTime; // this wallet's weight x seconds at nextDrop, if nothing changes
     }
@@ -73,34 +68,29 @@ contract VantageTerritories {
     /// @dev The record of one closed reward period.
     struct Drop {
         uint256 end;
-        uint256 rate; // tokens per weight-second, scaled by PRECISION; 0 if nothing was paid
+        uint256 rate; // wei per weight-second, scaled by PRECISION; 0 if nothing was paid
         uint256 cumulative; // running total of what one weight earned by holding whole periods
     }
 
     // ───────────────────────── Storage ─────────────────────────
-    IERC20 public immutable token;
-    IPriceSource public immutable priceSource;
     address public immutable treasury;
-    uint256 public immutable startTime;
-    uint256 public immutable activationTime;
-    uint256 public immutable maxPriceAge;
+    uint256 public immutable presaleDuration;
+
+    uint256 public startTime; // 0 until startPresale()
+    uint256 public activationTime;
+    uint256 public unitWei;
 
     address public owner;
     bool public paused;
-    address public rewarder; // reward contract: may deposit, and receives the holders' ETH. Set once.
-
-    uint256 public level;
-    uint256 public candidateLevel;
-    uint256 public candidateSince;
+    address public booster; // optional contract that may boost tiles (the planned gacha). Set once.
 
     mapping(uint256 => Territory) private _territories;
     mapping(uint256 => Outpost) private _outposts;
     mapping(uint256 => uint256) private _outpostStamp; // territory.count when saved
+    mapping(uint256 => uint256) public boostBps; // extra weight on a tile, lost when it is taken over
 
     mapping(address => uint256) public presaleClaims;
     mapping(address => uint256) public ethCredit;
-    mapping(address => uint256) public tokenCredit;
-    uint256 public pendingHolderEth; // holders' ETH that hasn't reached the reward contract yet
 
     uint256 public totalWeight;
     mapping(address => uint256) public weightOf;
@@ -125,41 +115,42 @@ contract VantageTerritories {
         uint256 indexed territoryId,
         address indexed buyer,
         address indexed previousOwner,
-        bool paidInToken,
-        uint256 priceUsd,
         uint256 paid,
         uint256 fee,
-        uint256 nextPriceUsd
+        uint256 nextPrice
     );
     event OutpostSaved(uint256 indexed territoryId, address indexed owner);
     event RewardAdded(address indexed from, uint256 amount, uint256 dropTime);
     event RewardDropped(uint256 indexed dropTime, uint256 amount, uint256 totalWeightTime);
     event RewardClaimed(address indexed account, uint256 amount);
-    event Withdrawal(address indexed account, bool isToken, uint256 amount);
-    event HolderEthForwarded(address indexed rewarder, uint256 amount);
-    event LevelUnlocked(uint256 level, uint256 claimPriceUsd);
+    event Withdrawal(address indexed account, uint256 amount);
+    event PresaleStarted(uint256 startTime, uint256 activationTime);
+    event UnitWeiSet(uint256 unitWei);
+    event BoostSet(uint256 indexed territoryId, uint256 bps);
     event PausedSet(bool paused);
-    event RewarderSet(address indexed rewarder);
+    event BoosterSet(address indexed booster);
     event OwnershipTransferred(address indexed from, address indexed to);
 
     // ───────────────────────── Errors ─────────────────────────
     error NotOwner();
     error Paused();
     error NotStarted();
+    error AlreadyStarted();
     error BadTerritory();
     error AlreadyYours();
     error PresaleNoTakeover();
     error PresaleLimit();
     error PriceExceedsMax();
     error Underpaid();
-    error BadPrice();
     error TransferFailed();
     error NothingToWithdraw();
     error NotTerritoryOwner();
     error TextTooLong();
     error Reentrancy();
     error BadConfig();
-    error RewarderAlreadySet();
+    error NotBooster();
+    error BoosterAlreadySet();
+    error BadBoost();
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
@@ -173,115 +164,64 @@ contract VantageTerritories {
         _lock = 1;
     }
 
-    constructor(
-        IERC20 token_,
-        IPriceSource priceSource_,
-        address treasury_,
-        uint256 startTime_,
-        uint256 presaleDuration_,
-        uint256 maxPriceAge_
-    ) {
-        if (
-            address(token_) == address(0) || address(priceSource_) == address(0)
-                || treasury_ == address(0) || presaleDuration_ == 0 || maxPriceAge_ == 0
-        ) revert BadConfig();
-        token = token_;
-        priceSource = priceSource_;
+    constructor(address treasury_, uint256 unitWei_, uint256 presaleDuration_) {
+        if (treasury_ == address(0) || unitWei_ == 0 || presaleDuration_ == 0) revert BadConfig();
         treasury = treasury_;
-        startTime = startTime_ == 0 ? block.timestamp : startTime_;
-        activationTime = (startTime_ == 0 ? block.timestamp : startTime_) + presaleDuration_;
-        maxPriceAge = maxPriceAge_;
+        unitWei = unitWei_;
+        presaleDuration = presaleDuration_;
         owner = msg.sender;
-        // The first drop is the first 02:00 UTC after the presale. Presale time doesn't count.
+    }
+
+    /// @notice Opens the presale now. The owner presses this once; takeovers open `presaleDuration`
+    ///         later, and the first drop is the first 02:00 UTC after that.
+    function startPresale() external onlyOwner {
+        if (startTime != 0) revert AlreadyStarted();
+        startTime = block.timestamp;
+        activationTime = block.timestamp + presaleDuration;
         nextDrop = dropAfter(activationTime);
         _periodStart = activationTime;
         _countedTo = activationTime;
+        emit PresaleStarted(startTime, activationTime);
     }
 
     // ───────────────────────── Pricing ─────────────────────────
-    function levelPrice(uint256 l) public pure returns (uint256) {
-        if (l == 0) return 1e6;
-        if (l == 1) return 3e6;
-        if (l == 2) return 5e6;
-        return 8e6;
+    function inPresale() public view returns (bool) {
+        return startTime == 0 || block.timestamp < activationTime;
     }
 
-    function levelForMarketCap(uint256 capUsd) public pure returns (uint256) {
-        if (capUsd >= 1_000_000e6) return 3;
-        if (capUsd >= 500_000e6) return 2;
-        if (capUsd >= 100_000e6) return 1;
-        return 0;
+    /// @notice What an unclaimed territory costs: $2, $3 or $4 by tier, doubled once takeovers open.
+    function claimPrice(uint256 id) public view returns (uint256) {
+        uint256 dollars = baseWeightOf(id) / STANDARD_WEIGHT + 1; // weights 100, 200, 300 -> $2, $3, $4
+        return dollars * unitWei * (inPresale() ? 1 : AFTER_PRESALE_MULTIPLIER);
     }
 
-    function claimPriceUsd() public view returns (uint256) {
-        return block.timestamp < activationTime ? PRESALE_PRICE : levelPrice(level);
-    }
-
-    function priceUsdOf(uint256 id) public view returns (uint256) {
+    /// @notice What the next buyer pays, in wei.
+    function priceOf(uint256 id) public view returns (uint256) {
         if (id >= TERRITORY_COUNT) revert BadTerritory();
         Territory storage t = _territories[id];
-        return t.owner == address(0) ? claimPriceUsd() : t.priceUsd;
+        return t.owner == address(0) ? claimPrice(id) : t.priceWei;
     }
 
-    function _prices() private view returns (uint256 ethUsd, uint256 tokenUsd) {
-        uint256 updatedAt;
-        (ethUsd, tokenUsd, updatedAt) = priceSource.prices();
-        if (ethUsd == 0 || tokenUsd == 0 || updatedAt > block.timestamp) revert BadPrice();
-        if (block.timestamp - updatedAt > maxPriceAge) revert BadPrice();
-    }
-
-    /// @notice Current cost of a territory. Payment amounts round up.
-    function quote(uint256 id) public view returns (uint256 usd, uint256 weiAmount, uint256 tokenAmount) {
-        usd = priceUsdOf(id);
-        (uint256 ethUsd, uint256 tokenUsd) = _prices();
-        weiAmount = _divUp(usd * 1e18, ethUsd);
-        tokenAmount = _divUp(usd * 1e30, tokenUsd);
-    }
-
-    function _divUp(uint256 a, uint256 b) private pure returns (uint256) {
-        return (a + b - 1) / b;
-    }
-
-    /// @notice Anyone may sample the market cap. A higher level unlocks only after two or more
-    ///         samples at least LEVEL_HOLD apart with no lower sample between them.
-    /// @dev    Sampled, not continuous. A real launch needs a manipulation-resistant average price.
-    function checkpoint() public {
-        if (block.timestamp < activationTime) return;
-        (, uint256 tokenUsd) = _prices();
-        uint256 seen = levelForMarketCap(token.totalSupply() * tokenUsd / 1e30);
-        if (seen <= level) {
-            candidateLevel = 0;
-            candidateSince = 0;
-        } else if (candidateLevel == 0 || seen < candidateLevel) {
-            candidateLevel = seen;
-            candidateSince = block.timestamp;
-        } else if (block.timestamp - candidateSince >= LEVEL_HOLD) {
-            level = candidateLevel;
-            emit LevelUnlocked(level, levelPrice(level));
-            candidateLevel = seen > level ? seen : 0;
-            candidateSince = seen > level ? block.timestamp : 0;
-        }
+    /// @notice Changes the wei value of $1. It re-prices unclaimed tiles only; owned tiles keep
+    ///         their ETH price.
+    function setUnitWei(uint256 value) external onlyOwner {
+        if (value == 0) revert BadConfig();
+        unitWei = value;
+        emit UnitWeiSet(value);
     }
 
     // ───────────────────────── Acquisition ─────────────────────────
-    function acquireWithEth(uint256 id, uint256 maxWei) external payable nonReentrant {
-        (uint256 usd, uint256 cost,) = quote(id);
+    function acquire(uint256 id, uint256 maxWei) external payable nonReentrant {
+        uint256 cost = priceOf(id);
         if (cost > maxWei) revert PriceExceedsMax();
         if (msg.value < cost) revert Underpaid();
         if (msg.value > cost) ethCredit[msg.sender] += msg.value - cost;
-        _acquire(id, usd, cost, false);
+        _acquire(id, cost);
     }
 
-    function acquireWithToken(uint256 id, uint256 maxAmount) external nonReentrant {
-        (uint256 usd,, uint256 cost) = quote(id);
-        if (cost > maxAmount) revert PriceExceedsMax();
-        _pull(cost);
-        _acquire(id, usd, cost, true);
-    }
-
-    function _acquire(uint256 id, uint256 usd, uint256 cost, bool inToken) private {
+    function _acquire(uint256 id, uint256 cost) private {
         if (paused) revert Paused();
-        if (block.timestamp < startTime) revert NotStarted();
+        if (startTime == 0 || block.timestamp < startTime) revert NotStarted();
         Territory storage t = _territories[id];
         address prev = t.owner;
         if (prev == msg.sender) revert AlreadyYours();
@@ -293,48 +233,27 @@ contract VantageTerritories {
 
         _moveWeight(id, prev, msg.sender);
 
-        uint256 nextUsd = usd * (BPS + PRICE_STEP_BPS) / BPS;
+        uint256 nextPrice = cost * (BPS + PRICE_STEP_BPS) / BPS;
         t.owner = msg.sender;
-        t.priceUsd = uint96(nextUsd);
+        t.priceWei = uint96(nextPrice);
         t.count += 1;
         t.since = uint40(block.timestamp);
 
-        uint256 fee = _split(prev, cost, inToken);
-        emit TerritoryAcquired(id, msg.sender, prev, inToken, usd, cost, fee, nextUsd);
-        checkpoint(); // affects the next buyer, never this one
+        uint256 fee = _split(prev, cost);
+        emit TerritoryAcquired(id, msg.sender, prev, cost, fee, nextPrice);
     }
 
     /// @dev First claims go to the treasury. Takeovers pay the seller 95%.
-    function _split(address prev, uint256 cost, bool inToken) private returns (uint256 fee) {
-        mapping(address => uint256) storage credit = inToken ? tokenCredit : ethCredit;
+    function _split(address prev, uint256 cost) private returns (uint256 fee) {
         if (prev == address(0)) {
-            credit[treasury] += cost;
+            ethCredit[treasury] += cost;
             return 0;
         }
         fee = cost * FEE_BPS / BPS;
         uint256 toRewards = fee * REWARD_SHARE_BPS / BPS;
-        credit[prev] += cost - fee;
-        credit[treasury] += fee - toRewards;
-        if (inToken) {
-            _addReward(toRewards);
-        } else {
-            pendingHolderEth += toRewards;
-            _forwardHolderEth();
-        }
-    }
-
-    /// @dev Sends everything waiting to the reward contract. If it refuses, the ETH stays here for
-    ///      later, so a broken reward contract can never block a takeover.
-    function _forwardHolderEth() private {
-        uint256 amount = pendingHolderEth;
-        address to = rewarder;
-        if (amount == 0 || to == address(0)) return;
-        pendingHolderEth = 0;
-        try IHolderSink(to).addGameEth{value: amount}() {
-            emit HolderEthForwarded(to, amount);
-        } catch {
-            pendingHolderEth = amount;
-        }
+        ethCredit[prev] += cost - fee;
+        ethCredit[treasury] += fee - toRewards;
+        _addReward(toRewards);
     }
 
     // ───────────────────────── Neighbors and weight ─────────────────────────
@@ -369,6 +288,10 @@ contract VantageTerritories {
         return STANDARD_WEIGHT;
     }
 
+    function _boostWeight(uint256 id) private view returns (uint256) {
+        return baseWeightOf(id) * boostBps[id] / BPS;
+    }
+
     function _ownedNeighbors(uint256 id, address who) private view returns (uint256 k) {
         (uint256[6] memory ids, uint256 n) = neighborsOf(id);
         for (uint256 i; i < n; i++) {
@@ -377,11 +300,13 @@ contract VantageTerritories {
     }
 
     /// @dev Each adjacent pair adds NEIGHBOR_WEIGHT to both tiles, hence the factor of two.
+    ///      A boost belongs to the tile and is lost when it changes hands.
     function _moveWeight(uint256 id, address from, address to) private {
         _updateRewards();
         if (from != address(0)) {
             _settle(from);
-            uint256 lost = baseWeightOf(id) + 2 * NEIGHBOR_WEIGHT * _ownedNeighbors(id, from);
+            uint256 lost = baseWeightOf(id) + 2 * NEIGHBOR_WEIGHT * _ownedNeighbors(id, from) + _boostWeight(id);
+            delete boostBps[id];
             weightOf[from] -= lost;
             totalWeight -= lost;
         }
@@ -400,6 +325,7 @@ contract VantageTerritories {
     /// @dev Closes a due period, then counts holding time up to now. It runs before every change of
     ///      weight, so even if nobody touches the contract for days, the split is still exact.
     function _updateRewards() private {
+        if (startTime == 0) return;
         if (block.timestamp >= nextDrop) _closePeriod();
         if (block.timestamp > _countedTo) {
             _totalWeightTime += totalWeight * (block.timestamp - _countedTo);
@@ -467,18 +393,22 @@ contract VantageTerritories {
         emit RewardAdded(msg.sender, amount, nextDrop);
     }
 
-    /// @notice Project deposit: exactly `amount` tokens join the pot for the next drop.
-    function depositReward(uint256 amount) external nonReentrant {
-        if (msg.sender != owner && msg.sender != rewarder) revert NotOwner();
-        _pull(amount);
-        _addReward(amount);
+    /// @notice Anyone may add ETH to the next drop. It can only go to holders.
+    function depositReward() public payable {
+        if (msg.value == 0) revert NothingToWithdraw();
+        _addReward(msg.value);
+    }
+
+    /// @notice Same as depositReward. The sponsor board pays the owners' share through here.
+    function addCommunityEth() external payable {
+        depositReward();
     }
 
     /// @notice Rewards ready to claim, including a drop that is due but not yet recorded.
     function earned(address a) public view returns (uint256) {
         (uint256 gain, uint256 weightTime, uint256 from) = _carried(a);
         uint256 total = _accrued[a] + gain;
-        if (block.timestamp >= nextDrop && rewardPot != 0) {
+        if (startTime != 0 && block.timestamp >= nextDrop && rewardPot != 0) {
             uint256 all = _closingWeightTime();
             if (all != 0) total += (weightTime + weightOf[a] * (nextDrop - from)) * (rewardPot * PRECISION / all) / PRECISION;
         }
@@ -488,6 +418,7 @@ contract VantageTerritories {
     /// @notice A wallet's weight x seconds at the coming drop, if its territories don't change.
     ///         Its share of the pot is this divided by getState().dropWeightTime.
     function dropWeightTimeOf(address a) public view returns (uint256) {
+        if (startTime == 0) return 0;
         if (block.timestamp >= nextDrop) return weightOf[a] * DROP_PERIOD;
         (, uint256 weightTime, uint256 from) = _carried(a);
         return weightTime + weightOf[a] * (nextDrop - from);
@@ -505,7 +436,7 @@ contract VantageTerritories {
         if (amount == 0) revert NothingToWithdraw();
         _accrued[msg.sender] = 0;
         emit RewardClaimed(msg.sender, amount);
-        _push(msg.sender, amount);
+        _sendEth(msg.sender, amount);
     }
 
     // ───────────────────────── Withdrawals ─────────────────────────
@@ -513,40 +444,13 @@ contract VantageTerritories {
         uint256 amount = ethCredit[msg.sender];
         if (amount == 0) revert NothingToWithdraw();
         ethCredit[msg.sender] = 0;
-        emit Withdrawal(msg.sender, false, amount);
+        emit Withdrawal(msg.sender, amount);
         _sendEth(msg.sender, amount);
-    }
-
-    function withdrawToken() external nonReentrant {
-        uint256 amount = tokenCredit[msg.sender];
-        if (amount == 0) revert NothingToWithdraw();
-        tokenCredit[msg.sender] = 0;
-        emit Withdrawal(msg.sender, true, amount);
-        _push(msg.sender, amount);
-    }
-
-    /// @notice Anyone may retry delivering holders' ETH. It can only go to the reward contract;
-    ///         the owner has no way to withdraw it.
-    function flushHolderEth() external nonReentrant {
-        if (pendingHolderEth == 0 || rewarder == address(0)) revert NothingToWithdraw();
-        _forwardHolderEth();
-        if (pendingHolderEth != 0) revert TransferFailed();
     }
 
     function _sendEth(address to, uint256 amount) private {
         (bool ok,) = to.call{value: amount}("");
         if (!ok) revert TransferFailed();
-    }
-
-    /// @dev Rejects tokens that deliver less than requested (fee-on-transfer).
-    function _pull(uint256 amount) private {
-        uint256 beforeBal = token.balanceOf(address(this));
-        if (!token.transferFrom(msg.sender, address(this), amount)) revert TransferFailed();
-        if (token.balanceOf(address(this)) - beforeBal != amount) revert TransferFailed();
-    }
-
-    function _push(address to, uint256 amount) private {
-        if (!token.transfer(to, amount)) revert TransferFailed();
     }
 
     // ───────────────────────── Outposts ─────────────────────────
@@ -561,18 +465,41 @@ contract VantageTerritories {
         emit OutpostSaved(id, msg.sender);
     }
 
+    // ───────────────────────── Boosts (for a later update) ─────────────────────────
+    /// @notice Sets a tile's boost, at most MAX_BOOST_BPS of its own weight. Only the booster may call
+    ///         it, and the boost disappears when the tile is taken over.
+    function setBoost(uint256 id, uint256 bps) external {
+        if (msg.sender != booster) revert NotBooster();
+        if (bps > MAX_BOOST_BPS) revert BadBoost();
+        address holder = _territories[id].owner;
+        if (holder == address(0)) revert BadTerritory();
+        _updateRewards();
+        _settle(holder);
+        uint256 before = _boostWeight(id);
+        boostBps[id] = bps;
+        uint256 afterW = _boostWeight(id);
+        if (afterW >= before) {
+            weightOf[holder] += afterW - before;
+            totalWeight += afterW - before;
+        } else {
+            weightOf[holder] -= before - afterW;
+            totalWeight -= before - afterW;
+        }
+        emit BoostSet(id, bps);
+    }
+
     // ───────────────────────── Admin ─────────────────────────
     function setPaused(bool value) external onlyOwner {
         paused = value;
         emit PausedSet(value);
     }
 
-    /// @notice Permanent. Holders can then check one address to see where their ETH goes.
-    function setRewarder(address to) external onlyOwner {
-        if (rewarder != address(0)) revert RewarderAlreadySet();
-        if (to.code.length == 0 || IHolderSink(to).game() != address(this)) revert BadConfig();
-        rewarder = to;
-        emit RewarderSet(to);
+    /// @notice Permanent. Names the one contract allowed to boost tiles.
+    function setBooster(address to) external onlyOwner {
+        if (booster != address(0)) revert BoosterAlreadySet();
+        if (to.code.length == 0) revert BadConfig();
+        booster = to;
+        emit BoosterSet(to);
     }
 
     function transferOwnership(address to) external onlyOwner {
@@ -586,14 +513,12 @@ contract VantageTerritories {
     function getState() external view returns (State memory s) {
         s.startTime = startTime;
         s.activationTime = activationTime;
-        s.level = level;
-        s.candidateLevel = candidateLevel;
-        s.candidateSince = candidateSince;
-        s.claimPriceUsd = claimPriceUsd();
+        s.unitWei = unitWei;
         s.totalWeight = totalWeight;
-        s.pendingHolderEth = pendingHolderEth;
         s.paused = paused ? 1 : 0;
-        if (block.timestamp < nextDrop) {
+        if (startTime == 0) {
+            s.rewardPot = rewardPot;
+        } else if (block.timestamp < nextDrop) {
             s.rewardPot = rewardPot;
             s.nextDrop = nextDrop;
             s.periodStart = _periodStart;
@@ -607,16 +532,15 @@ contract VantageTerritories {
     }
 
     function getAccount(address a) external view returns (Account memory) {
-        return Account(weightOf[a], earned(a), ethCredit[a], tokenCredit[a], presaleClaims[a], dropWeightTimeOf(a));
+        return Account(weightOf[a], earned(a), ethCredit[a], presaleClaims[a], dropWeightTimeOf(a));
     }
 
     function getTerritories(uint256 start, uint256 size) external view returns (Territory[] memory list) {
         uint256 end = _end(start, size);
         list = new Territory[](end - start);
-        uint256 claim = claimPriceUsd();
         for (uint256 i = start; i < end; i++) {
             Territory memory t = _territories[i];
-            if (t.owner == address(0)) t.priceUsd = uint96(claim);
+            if (t.owner == address(0)) t.priceWei = uint96(claimPrice(i));
             list[i - start] = t;
         }
     }

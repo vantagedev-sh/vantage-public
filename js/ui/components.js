@@ -1,6 +1,6 @@
 /* Small reusable HTML view helpers. */
 import { NET } from "../config.js";
-import { eq, fmtEth, fmtToken, label, short, shortHash } from "../lib/format.js";
+import { eq, fmtEth, label, short, shortHash } from "../lib/format.js";
 import { S } from "../state.js";
 
 const MARK = `<svg viewBox="0 0 20 18" width="20" height="18" aria-hidden="true"><g fill="currentColor"><rect width="5" height="5" rx="1"/><rect x="15" width="5" height="5" rx="1"/><rect x="3.5" y="6.5" width="5" height="5" rx="1"/><rect x="11.5" y="6.5" width="5" height="5" rx="1"/></g><rect x="7.5" y="13" width="5" height="5" rx="1" fill="#C6F432"/></svg>`;
@@ -15,7 +15,7 @@ export function srcTag(src) {
 }
 export const empty = (t, b = "", a = "") => `<div class="empty"><div class="g">${"<span></span>".repeat(9)}</div><p class="t">${t}</p>${b ? `<p class="b">${b}</p>` : ""}${a ? `<div class="a">${a}</div>` : ""}</div>`;
 export const notDeployed = what => empty(what + " needs the live game", "This view only shows real blockchain data, so it stays empty until the game is set up on this site.", `<a class="btn btn-secondary btn-sm" href="#/docs?s=data" data-scroll="data">What sample data means</a>`);
-export const paidText = e => e.inToken ? fmtToken(e.paid, S.snap?.symbol || "VANTAGE") : fmtEth(e.paid) + " ETH";
+export const paidText = e => fmtEth(e.paid) + " ETH";
 export const stat = (l, v, s = "") => `<div class="stat"><div class="label">${l}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ""}</div>`;
 export const bar = (v, m, lime) => `<div class="bar ${lime ? "lime" : ""}"><i style="width:${m > 0 ? Math.min(100, v / m * 100) : 0}%"></i></div>`;
 export const skelRows = n => Array.from({ length: n }, () => `<div style="padding:12px 16px"><span class="skel" style="height:16px"></span></div>`).join("");

@@ -4,7 +4,7 @@ import { S } from "./state.js";
 import { refresh, refreshAccount } from "./data/sync.js";
 import { connect, disconnect, ensureChain } from "./wallet/wallet.js";
 import { txError } from "./wallet/errors.js";
-import { cancelFlow, checkpoint, confirmAcquire, depositRewards, faucet, prepareAcquire, saveOutpost, setPaused, setTestPrices, transferOwnership, withdraw, flushHolderEth, buyRewards, setRewarder, depositEthRewards, quoteDeposit, adData, requestAd, decideAd, sponsorWithdraw, setAdTerms } from "./wallet/transactions.js";
+import { cancelFlow, confirmAcquire, depositRewards, prepareAcquire, saveOutpost, setPaused, setUnitWei, startPresale, transferOwnership, withdraw, adData, requestAd, decideAd, sponsorWithdraw, setAdTerms } from "./wallet/transactions.js";
 import { toast } from "./ui/toast.js";
 import { go, route } from "./router.js";
 import { render } from "./render.js";
@@ -44,7 +44,7 @@ function showTerritory(where, id) {
   const { q } = route(); q.set("t", id); q.delete("sector"); go("/app/map?" + q.toString());
 }
 function downloadActivity() {
-  const url = URL.createObjectURL(new Blob([activityCsv(S.events, S.snap.sectors, S.snap.symbol)], { type: "text/csv" }));
+  const url = URL.createObjectURL(new Blob([activityCsv(S.events, S.snap.sectors)], { type: "text/csv" }));
   const a = Object.assign(document.createElement("a"), { href: url, download: "vantage-activity.csv" });
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -84,20 +84,18 @@ async function askAdDecision(kind, id) {
   const ok = await confirmDialog({ title: text[0], confirmText: text[1], body: `<p>${text[2]}</p>`, danger: text[3] });
   return ok && S.account === account ? decideAd(kind, id) : false;
 }
-async function askSetRewarder() {
-  const target = S.snap.router.address, account = S.account;
-  const ok = await confirmDialog({ title: "Approve this reward contract?", confirmText: "Approve permanently", requireText: target.slice(-6), danger: true,
-    body: `<p class="modal-addr">${esc(target)}</p><p>This is permanent. The holders' share of every ETH takeover will go to this contract, and the game can never be pointed anywhere else.</p>` });
-  if (ok && S.account === account) setRewarder();
+async function askDeposit(text) {
+  const account = S.account;
+  const ok = await confirmDialog({ title: "Add ETH to the next drop?", confirmText: "Add " + (String(text || "").trim() || "0") + " ETH",
+    body: "<p>This ETH is split between territory owners at the next 02:00 UTC drop, by weight and time held. None of it comes back to you, and it can't be undone. Check that your wallet shows the same amount.</p>" });
+  return ok && S.account === account ? depositRewards(String(text || "").trim()) : false;
 }
-async function askDirectDeposit(text) {
-  const r = S.snap.router;
-  if (!r || r.operator !== S.account) return false;
-  const account = S.account, q = await quoteDeposit(text);
-  if (!q) return false;
-  const ok = await confirmDialog({ title: "Deposit ETH as rewards?", confirmText: "Deposit " + fmtEth(q.value, 6) + " ETH",
-    body: `<p class="modal-addr">${fmtEth(q.value, 6)} ETH + network gas</p><p>Only this amount is spent. All of it buys about <b>${fmtEth(q.tokens, 2)} ${esc(S.snap.symbol)}</b> (at least ${fmtEth(q.min, 2)}) for territory owners. It's paid at the next 02:00 UTC drop, split by weight and time held since the last one.</p><p>None of it comes back to you, and it can't be undone. Check that your wallet shows the same ETH amount.</p>` });
-  return ok && S.account === account ? depositEthRewards(q) : false;
+/* Starting the presale is permanent and can't be repeated, so it is confirmed first. */
+async function askStartPresale() {
+  const account = S.account;
+  const ok = await confirmDialog({ title: "Start the presale now?", confirmText: "Start presale", danger: true,
+    body: "<p>Territories open for claiming at once, up to 5 per wallet. Takeovers open when the presale ends. You can only do this once and it can't be undone.</p>" });
+  if (ok && S.account === account) startPresale();
 }
 /* Going inside a territory. The page behind stays on the same territory, ready for buying. */
 function enterOnHome(id) {
@@ -152,7 +150,6 @@ document.addEventListener("click", e => {
   else if (a === "confirm") confirmAcquire();
   else if (a === "cancelflow") { cancelFlow(); S.flow = { kind: "idle" }; render(); }
   else if (a === "withdraw") withdraw(el.dataset.kind);
-  else if (a === "faucet") faucet();
   else if (a === "inside") { const id = Number(el.dataset.id); if (el.dataset.where === "home") enterOnHome(id); else enterOnMap(id); }
   else if (a === "cubeface") {
     const id = el.dataset.cubeId, face = Number(el.dataset.face);
@@ -163,14 +160,12 @@ document.addEventListener("click", e => {
   else if (a === "cubefilter") { S.cubeFilter = el.dataset.value; render(); }
   else if (a === "clearhome") { if (!["sign", "pending"].includes(S.flow.kind)) { cancelFlow(); S.flow = { kind: "idle" }; } S.homeSel = null; render(); }
   else if (a === "mapview") { S.mapView = el.dataset.value; render(); }
-  else if (a === "checkpoint") checkpoint();
+  else if (a === "startpresale") askStartPresale();
   else if (a === "pause") askPause(el.dataset.value === "1");
   else if (a === "admintab") { S.adminTab = el.dataset.value; render(); }
   else if (a === "export") downloadActivity();
   else if (a === "ad") askAdDecision(el.dataset.kind, Number(el.dataset.id));
   else if (a === "adwithdraw") sponsorWithdraw();
-  else if (a === "setrewarder") askSetRewarder();
-  else if (a === "flush") flushHolderEth();
   else if (a === "copylink") navigator.clipboard?.writeText(location.href).then(() => toast("success", "Profile link copied", "", 2500), () => toast("error", "Couldn't copy", "Copy the address from your browser's address bar."));
   else if (a === "copy") navigator.clipboard?.writeText(el.dataset.text).then(() => toast("success", "Address copied", "", 2500), () => toast("error", "Couldn't copy", "Select the address and copy it yourself."));
   else if (a === "randomtier") {
@@ -182,7 +177,6 @@ document.addEventListener("click", e => {
     if (id === null) toast("info", "Nothing open", "Every territory has an owner.");
     else showTerritory(where, id);
   }
-  else if (a === "currency") { cancelFlow(); S.currency = el.dataset.value; S.flow = { kind: "idle" }; render(); }
   else if (a === "retry") { S.snapErr = null; S.loading = true; render(); refresh(); }
   else if (a === "more") { S.actShown += 50; render(); }
 });
@@ -195,13 +189,11 @@ document.addEventListener("submit", async e => {
   if (await saveOutpost(Number(id), style, String(d.get("name")).trim(), String(d.get("message")).trim())) { delete S.drafts[id]; render(); }
 });
 const ADMIN = {
-  deposit: d => depositRewards(d.deposit),
-  prices: d => setTestPrices(d.ethUsd, d.tokenUsd),
+  direct: d => askDeposit(d.calcEth),
+  prices: d => setUnitWei(d.ethUsd),
   transfer: d => askTransfer(d.newOwner),
   sponsor: d => askAd(d),
-  adTerms: d => setAdTerms(d.adPrice, d.adShare),
-  buy: d => buyRewards(d.buyEth, d.buyMin),
-  direct: d => askDirectDeposit(d.calcEth)
+  adTerms: d => setAdTerms(d.adPrice, d.adShare)
 };
 document.addEventListener("submit", e => {
   const form = e.target.closest("[data-finder]"); if (!form) return;

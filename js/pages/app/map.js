@@ -65,20 +65,16 @@ function detailPanel(t) {
       `<ol class="list" style="border:1px solid var(--line);border-radius:6px;overflow:hidden">${hist.slice(0, 12).map(e => `<li style="display:flex;justify-content:space-between;gap:12px;padding:8px 12px;background:var(--ink-850)"><div>${player(e.buyer)}<div class="subtle" style="font-size:11px">${e.ts ? ago(e.ts) : "Block " + e.block}${e.previousOwner ? " · resale" : " · primary"}</div></div><div class="r"><div class="mono tab" style="font-size:12px">${paidText(e)}</div>${txLink(e.tx)}</div></li>`).join("")}</ol>`}</section>
   </div></div>`;
 }
-/* Prices are set in USD. */
+/* Dollar figures come from the contract's ETH rate. */
 const nextUsd = (sn, t) => t.priceUsd * BigInt(10000 + sn.stepBps) / 10000n;
 
-function currencyPicker(busy) {
-  const b = (v, l) => `<button class="${S.currency === v ? "on" : ""}" data-act="currency" data-value="${v}" aria-pressed="${S.currency === v}" ${busy ? "disabled" : ""}>${l}</button>`;
-  return `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px"><span class="label">Pay with</span><div class="seg">${b("eth", "ETH")}${b("token", esc(S.snap.symbol))}</div></div>`;
-}
 function review(f, lbl) {
-  const sym = S.snap.symbol, amount = v => f.inToken ? fmtToken(v, sym) : fmtEth(v, 6) + " ETH";
+  const amount = v => fmtEth(v, 6) + " ETH";
   const row = (k, v, cls = "") => `<div><dt>${k}</dt><dd class="${cls}">${v}</dd></div>`;
-  let out = `<dl class="review fade">${row("Territory", lbl)}${row("Price", fmtUsd(f.usd) + " · " + amount(f.cost))}${row(f.inToken ? "Maximum you pay" : "You send (maximum price)", amount(f.max))}${row("Seller", f.prev ? short(f.prev) : "Primary — protocol")}${f.fee !== null ? row("Protocol fee (from seller)", amount(f.fee)) : ""}${row("Est. network fee", "≈ " + fmtEth(f.gasCost, 6) + " ETH")}${row("Your ETH balance", fmtEth(f.balance, 6) + " ETH")}${f.inToken ? row("Your " + esc(sym) + " balance", fmtToken(f.tokenBalance, sym), f.shortToken ? "down" : "") : ""}</dl>`;
+  let out = `<dl class="review fade">${row("Territory", lbl)}${row("Price", fmtUsd(f.usd) + " · " + amount(f.cost))}${row("You send (maximum price)", amount(f.max))}${row("Seller", f.prev ? short(f.prev) : "Primary — protocol")}${f.fee !== null ? row("Protocol fee (from seller)", amount(f.fee)) : ""}${row("Est. network fee", "≈ " + fmtEth(f.gasCost, 6) + " ETH")}${row("Your ETH balance", fmtEth(f.balance, 6) + " ETH")}</dl>`;
   const buffer = bps(Number(SLIPPAGE_BPS));
-  out += `<p class="faint" style="font-size:11.5px;margin-top:8px">${f.inToken ? `The maximum is ${buffer} above the quote; only the exact price is taken.${f.needsApproval ? " Your wallet will ask twice: first to approve the maximum, then to acquire." : ""}` : `The amount sent is ${buffer} above the quote to absorb price-feed moves. Any unused ETH is added to your ETH credit, which you withdraw from Portfolio.`}</p>`;
-  if (!f.ok) out += `<p class="down" style="font-size:12.5px;margin-top:10px">${f.shortToken ? `Not enough ${esc(sym)} for this purchase.` : "Not enough ETH to cover this purchase and its network fee."}</p>`;
+  out += `<p class="faint" style="font-size:11.5px;margin-top:8px">The amount sent is ${buffer} above the price in case it moves while you confirm. Only the exact price is taken; any unused ETH is added to your ETH credit, which you withdraw from Portfolio.</p>`;
+  if (!f.ok) out += `<p class="down" style="font-size:12.5px;margin-top:10px">Not enough ETH to cover this purchase and its network fee.</p>`;
   return out;
 }
 function acquireFlow(t, lbl, disabled, mine) {
@@ -91,15 +87,15 @@ function acquireFlow(t, lbl, disabled, mine) {
   const idx = here ? ({ prep: f.stage === "network" ? 1 : 2, review: 3, sign: 4, pending: 5 }[f.kind] ?? -1) : -1;
   const busy = ["prep", "sign", "pending"].includes(f.kind);
   const done = f.kind === "success" && here;
-  let out = done || mine ? "" : currencyPicker(busy);
+  let out = "";
   if (f.kind === "review" && here) out += review(f, lbl);
   if (f.kind === "failed" && here) out += `<div class="note err" role="alert"><p class="down" style="font-weight:500">${esc(f.error.title)}</p><p class="muted" style="margin-top:4px">${esc(f.error.detail)}</p>${f.hash ? `<div style="margin-top:8px">${txLink(f.hash)}</div>` : ""}</div>`;
-  if (done) out += `<div class="note ok" role="status"><p style="font-weight:500">Confirmed in block ${f.block}</p><p class="muted" style="margin-top:4px">You paid ${f.inToken ? fmtToken(f.paid, S.snap.symbol) : fmtEth(f.paid, 6) + " ETH"}.${f.excess > 0n ? ` The unused ${fmtEth(f.excess, 6)} ETH is in your ETH credit.` : ""}</p><div style="margin-top:8px">${txLink(f.hash)}</div></div>`;
+  if (done) out += `<div class="note ok" role="status"><p style="font-weight:500">Confirmed in block ${f.block}</p><p class="muted" style="margin-top:4px">You paid ${fmtEth(f.paid, 6)} ETH.${f.excess > 0n ? ` The unused ${fmtEth(f.excess, 6)} ETH is in your ETH credit.` : ""}</p><div style="margin-top:8px">${txLink(f.hash)}</div></div>`;
   if (idx > 0) out += `<ol class="prog" style="margin-top:14px">${stages.map((s, i) => `<li class="${i < idx ? "done" : i === idx ? "cur" : ""}"><span class="c">${i === idx && busy ? '<span class="spin"></span>' : ""}</span>${s}</li>`).join("")}</ol>`;
   if (f.kind === "pending" && here) out += `<p class="subtle" style="font-size:12px;margin-top:10px">Submitted ${txLink(f.hash)}. You'll be notified when it confirms.</p>`;
   let btns;
-  const approving = f.step === "approve";
-  if (f.kind === "review" && here) btns = `<button class="btn btn-ghost btn-lg" data-act="cancelflow">Cancel</button><button class="btn btn-primary btn-lg" style="flex:1" data-act="confirm" ${f.ok ? "" : "disabled"}>${f.needsApproval ? "Approve and acquire" : "Confirm " + (f.inToken ? fmtToken(f.max, S.snap.symbol) : fmtEth(f.max) + " ETH")}</button>`;
+  const approving = false;
+  if (f.kind === "review" && here) btns = `<button class="btn btn-ghost btn-lg" data-act="cancelflow">Cancel</button><button class="btn btn-primary btn-lg" style="flex:1" data-act="confirm" ${f.ok ? "" : "disabled"}>Confirm ${fmtEth(f.max)} ETH</button>`;
   else if (busy && here) btns = `<button class="btn btn-primary btn-lg" style="flex:1" disabled><span class="spin"></span>${f.kind === "sign" ? (approving ? "Approve in wallet" : "Confirm in wallet") : f.kind === "pending" ? (approving ? "Approving on-chain" : "Confirming on-chain") : f.stage === "network" ? "Checking network" : f.stage === "price" ? "Fetching price" : "Simulating"}</button>`;
   else if (done) btns = `<button class="btn btn-primary btn-lg" style="flex:1" disabled>Acquired</button>`;
   else btns = `<button class="btn btn-primary btn-lg" style="flex:1" data-act="acquire" data-id="${t.id}">${f.kind === "failed" && here ? "Try again" : "Acquire territory"}</button>`;

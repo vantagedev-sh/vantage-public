@@ -17,15 +17,18 @@ Any static host (Vercel, Netlify, GitHub Pages, S3) works as-is.
 
 Edit **`js/config.js`** only: set `contract` and `deployBlock` (and optionally `rpcUrl`, `network`, `social`).
 
-## Rewards and sponsor ads
+## How the game works
 
-- `RewardRouter` holds ETH that belongs to territory owners (4% of ETH takeover prices, owners’ part of
-  sponsor ads, and direct deposits). It can only be spent on VANTAGE for the daily 02:00 UTC drop.
-- `SponsorBoard` sells sector banners for ETH. Payment is held until the admin approves; rejected or
-  withdrawn requests are refunded. The owners’ share is adjustable but never below 30%.
-- Set `rewardRouter` and `sponsorBoard` in `js/config.js`; an empty `sponsorBoard` hides sponsor features.
-- `script/DeployRewardsTestnet.s.sol` deploys and wires all of it with test stand-ins (testnet or local only).
-- Mainnet still needs a real price source, a real token buyer and an audit.
+- Territories are bought with **ETH**. Prices are fixed amounts of ETH (`unitWei` = wei per $1, set at
+  deploy and changeable by the owner for unclaimed territories). Presale: Standard $2, Prime $3, Core $4.
+  After the presale unclaimed territories cost double. Every sale raises that territory's price 20%.
+- Holder rewards (4% of each takeover price) are paid in **ETH** at the daily 02:00 UTC drop.
+- **The presale starts only when the owner presses Start presale** on the Admin page (Controls tab),
+  which calls `startPresale()` once. Nothing can be bought before that.
+- `boostBps` / `setBooster` are a dormant hook for a later VANTAGE-token gacha. Nothing uses them yet.
+- `SponsorBoard` sells sector banners for ETH; set `sponsorBoard` in `js/config.js` to enable it. Its
+  owners' share is added to the daily ETH drop. An empty `sponsorBoard` hides sponsor features.
+- Mainnet still needs an audit and a decision on the ETH rate for pricing.
 
 ## Test on a local chain
 
@@ -43,7 +46,8 @@ profile, and serve the site. **Revert the config before publishing.**
 
 The presale lasts 2 days by default. Set `PRESALE_SECONDS` before deploying to
 shorten it, or move anvil's clock: `cast rpc evm_increaseTime 172800`, then
-`cast rpc evm_mine`. The test price source goes stale after 30 days.
+`cast rpc evm_mine`. After deploying, press **Start presale** on the Admin page, or run
+`cast send <game> "startPresale()"`. Set `UNIT_WEI` to change the wei value of $1.
 
 ## Publish
 

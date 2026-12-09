@@ -7,9 +7,9 @@
    then runs in clearly-labelled sample-data mode with buying disabled.
    ════════════════════════════════════════════════════════════════════ */
 export const CONFIG = {
-  network: "testnet",      // "testnet" (46630), "mainnet" (4663) or "local" (Anvil, 31337)
-  contract: "0x202c8824091570b23c3627a162f643a565fc7d06",            // e.g. "0x1234…" — your deployed VantageTerritories address
-  deployBlock: "162996292",         // block number the contract was deployed in, e.g. "1234567"
+  network: "mainnet",      // "testnet" (46630), "mainnet" (4663) or "local" (Anvil, 31337)
+  contract: "0x3df2d4e44e5b229c94cab13b3547aa6d7667bea6",            // e.g. "0x1234…" — your deployed VantageTerritories address
+  deployBlock: "133910059",         // block number the contract was deployed in, e.g. "1234567"
   sponsorBoard: "",        // optional: SponsorBoard address (paid sector billboards); empty hides the feature
   hiddenOutposts: [],    // optional: territory ids whose billboard text the site must not show, e.g. [12, 70]
   rpcUrl: "",              // optional: your Alchemy/provider URL; empty = official public RPC

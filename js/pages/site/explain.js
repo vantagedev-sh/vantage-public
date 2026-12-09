@@ -4,7 +4,7 @@ import { SPONSOR } from "../../config.js";
 
 export function explainSection() {
   const steps = [
-    ["Claim a territory", "Choose one of 256 territories. Presale price is $1."],
+    ["Claim a territory", "Choose one of 256 territories. Presale prices start at $2."],
     ["Hold it", "Territory holders share a reward drop every day at 02:00 UTC. Core and Prime tiles get a bigger share."],
     ["Get paid on takeover", "Another player can take your territory at a price 20% higher. You're credited 95% of that price."]
   ];
@@ -16,7 +16,7 @@ export function explainSection() {
     <div>
       <ol class="steps">${steps.map((s, i) => `<li class="reveal"><span class="n">${String(i + 1).padStart(2, "0")}</span><div><h3>${s[0]}</h3><p>${s[1]}</p></div></li>`).join("")}</ol>
       <div class="ex-card reveal" aria-label="Example payout"><p class="label">Example</p>
-        <div class="ex-flow"><div><span>You claim</span><b>$1.00</b></div><i aria-hidden="true">→</i><div><span>Taken over at</span><b>$1.20</b></div><i aria-hidden="true">→</i><div class="out"><span>You're credited</span><b>$1.14</b></div></div>
+        <div class="ex-flow"><div><span>You claim</span><b>$2.00</b></div><i aria-hidden="true">→</i><div><span>Taken over at</span><b>$2.40</b></div><i aria-hidden="true">→</i><div class="out"><span>You're credited</span><b>$2.28</b></div></div>
       </div>
       <dl class="ex-facts reveal">${facts.map(f => `<div><dt>${f[0]}</dt><dd>${f[1]}</dd></div>`).join("")}</dl>
     </div>

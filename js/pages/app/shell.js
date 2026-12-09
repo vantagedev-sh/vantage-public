@@ -38,7 +38,7 @@ export function appShell(path, q) {
   else page = `<div class="page">${empty("Page not found", "", '<a class="btn btn-secondary btn-sm" href="#/app">Overview</a>')}</div>`;
   return `<div class="app">
   ${S.navOpen ? `<div class="overlay" data-act="closenav"></div>` : ""}
-  <aside class="side-nav ${S.navOpen ? "open" : ""}"><div class="top"><a href="#/">${wordmark()}</a>${S.navOpen ? `<button class="btn btn-ghost btn-sm" data-act="closenav" aria-label="Close menu">&times;</button>` : ""}</div><nav aria-label="Application">${navHtml}</nav><div class="ft"><a href="#/docs">Documentation</a><p class="faint" style="margin-top:8px;font-size:11px">Unaudited software. Use testnet funds.</p></div></aside>
+  <aside class="side-nav ${S.navOpen ? "open" : ""}"><div class="top"><a href="#/">${wordmark()}</a>${S.navOpen ? `<button class="btn btn-ghost btn-sm" data-act="closenav" aria-label="Close menu">&times;</button>` : ""}</div><nav aria-label="Application">${navHtml}</nav><div class="ft"><a href="#/docs">Documentation</a></div></aside>
   <div class="main">
     <header class="topbar"><button class="btn btn-ghost btn-sm only-m" style="padding:0 8px" data-act="opennav" aria-label="Open menu">☰</button><h1>${path.startsWith("/app/profile/") ? "Profile" : cur ? cur[1] : "VANTAGE"}</h1>
       <div class="r"><span class="net"><i></i><span class="nm">${NET.name}</span><span class="mono subtle" style="font-size:11px">${NET.id}</span></span>${walletBtn()}</div></header>

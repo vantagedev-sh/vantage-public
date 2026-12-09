@@ -17,7 +17,7 @@ function balances(sn, a) {
   const cell = (title, value, sub, button) => `<div>${stat(title, value, sub)}${button}</div>`;
   if (!a) return `<div class="panel mt">${skelRows(2)}</div>`;
   return `<div class="panel mt"><div class="panel-h"><div class="l"><h2>Balances</h2><span class="subtle" style="font-size:11.5px">credits stay in the contract until you withdraw</span></div></div><div class="stats g2">
-  ${cell("ETH credit", fmtEth(a.ethCredit, 6), "ETH sales and unused payment", action("withdrawEth", "Withdraw ETH", a.ethCredit > 0n))}
+  ${cell("ETH credit", fmtEth(a.ethCredit, 6), "From takeovers of your territories, plus any unused extra from your purchases", action("withdrawEth", "Withdraw ETH", a.ethCredit > 0n))}
   ${cell("Rewards earned", fmtEth(a.earned, 6), "added at each 02:00 UTC drop; claim any time", action("claimRewards", "Claim rewards", a.earned > 0n))}
   </div></div>`;
 }

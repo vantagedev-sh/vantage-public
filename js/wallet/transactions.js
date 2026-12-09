@@ -14,7 +14,7 @@ import { render } from "../render.js";
 
 /* The amount sent (or approved) may exceed the quote by this much, so small
    price-feed moves don't revert. The contract only keeps the exact price. */
-export const SLIPPAGE_BPS = 100n;
+export const SLIPPAGE_BPS = 30n; // 0.3%
 
 let flowRun = 0;
 /** Invalidate any in-flight acquire flow so its late results are ignored. */

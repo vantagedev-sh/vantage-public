@@ -2,6 +2,8 @@
 pragma solidity 0.8.24;
 
 import {VantageTerritories as VT} from "../src/VantageTerritories.sol";
+import {TestEthUsdFeed} from "../src/testnet/TestEthUsdFeed.sol";
+import {IPriceFeed} from "../src/Interfaces.sol";
 import {SponsorBoard as Board} from "../src/SponsorBoard.sol";
 import {IHolderFund} from "../src/Interfaces.sol";
 
@@ -50,7 +52,7 @@ contract SponsorBoardTest {
 
     function setUp() public {
         vm.warp(1_000_000);
-        game = new VT(address(0xBEEF), 0.0005 ether, 2 days);
+        game = new VT(address(0xBEEF), IPriceFeed(address(new TestEthUsdFeed(2000e8))), 30 days, 2 days);
         board = new Board(IHolderFund(address(game)), ADMIN, DAY_PRICE, 5000);
         vm.deal(BRAND, 10 ether);
         vm.deal(ALICE, 10 ether);

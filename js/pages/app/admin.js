@@ -8,7 +8,7 @@ import { S } from "../../state.js";
 import { addr, empty, skelRows, srcTag, stat } from "../../ui/components.js";
 import { snapOrLoading } from "./shared.js";
 import { duration, inPresale, saleBanner, when } from "./sale.js";
-import { button, field, form, note, panel, pill, rows } from "./adminParts.js";
+import { button, form, note, panel, pill, rows } from "./adminParts.js";
 import { sponsorsTab } from "./sponsorAdmin.js";
 
 export const isOwner = () => LIVE && !!S.snap && eq(S.snap.owner, S.account);
@@ -20,6 +20,7 @@ export const canAdmin = () => isOwner() || isSponsorAdmin();
 function alerts(sn) {
   const out = [];
   if (!sn.state.started) out.push(["warn", "The presale hasn't started. Open Controls and press Start presale when you're ready."]);
+  if (sn.priceStale) out.push(["bad", "The ETH price feed is stale or invalid, so nobody can buy. Refresh the feed."]);
   if (sn.paused) out.push(["warn", "Acquisitions are paused."]);
   return out.map(([level, text]) => `<p class="alert ${level}" role="alert">${text}</p>`).join("");
 }
@@ -36,7 +37,7 @@ function overviewTab(sn) {
     ${panel("Treasury earnings", rows([["Earned in ETH", fmtEth(r.eth, 6) + " ETH"], ["Treasury wallet", addr(d?.treasury || sn.owner)]]) + note("Lifetime credits from first claims and the treasury's share of takeover fees, including anything already withdrawn."))}
     ${panel("Funds in the contract", d ? rows([["ETH held", fmtEth(d.eth, 6) + " ETH"]]) + note("This includes money owed to sellers and holders. It isn't all yours.") : skelRows(2))}
     ${panel("Next reward drop", rows([["When", st.started ? when(st.nextDrop) + " (02:00 UTC)" : "After the presale starts"], ["In the pot", fmtEth(st.rewardPot, 6) + " ETH"], ["Status", st.rewardPot === 0n ? pill("", "Nothing deposited") : st.totalWeight === 0n ? pill("warn", "Waiting for holders") : pill("good", "Ready to drop")], ["Total holder weight", st.totalWeight.toString()]]))}
-    ${panel("ETH price", rows([["USD per ETH", unitsToText(sn.ethUsd, 6)], ["Presale", !st.started ? pill("warn", "Not started") : inPresale(sn) ? pill("good", "Open until " + when(st.activationTime)) : pill("", "Ended")]]) + note("Prices are fixed amounts of ETH. This is the dollar rate they were set at."))}
+    ${panel("ETH price feed", rows([["Status", sn.priceStale ? pill("bad", "Stale or invalid") : pill("good", "Fresh")], ["USD per ETH", sn.ethUsd > 0n ? unitsToText(sn.ethUsd, 6) : "—"], ["Updated", sn.priceUpdatedAt ? when(sn.priceUpdatedAt) : "never"], ["Counts as stale after", duration(sn.maxPriceAge)], ["Presale", !st.started ? pill("warn", "Not started") : inPresale(sn) ? pill("good", "Open until " + when(st.activationTime)) : pill("", "Ended")]]) + note("Territory prices are fixed in dollars and converted to ETH at the feed's rate when someone buys. If the feed goes stale, buying stops until it is updated."))}
   </div>
   <div class="panel mt"><div class="panel-h"><h2>Top holders</h2></div>${!holders.length ? empty("No holders yet") : `<div class="scroll-x"><table style="min-width:480px"><thead><tr><th>#</th><th>Wallet</th><th class="r">Territories</th><th class="r">Share</th><th class="r">Spent</th></tr></thead><tbody>${holders.slice(0, 10).map((h, i) => `<tr><td class="mono subtle">${i + 1}</td><td>${addr(h.account)}</td><td class="mono tab r">${h.owned}</td><td class="mono tab r">${(h.owned / sn.territories.length * 100).toFixed(1)}%</td><td class="mono tab r">${fmtUsd(h.value)}</td></tr>`).join("")}</tbody></table></div>`}</div>`;
 }
@@ -48,7 +49,6 @@ function controlsTab(sn) {
       ? rows([["Started", when(st.startTime)], ["Takeovers open", when(st.activationTime)], ["Status", inPresale(sn) ? pill("good", "Presale running") : pill("", "Presale over")]])
       : `<p class="muted" style="font-size:13px;margin-bottom:12px">The presale hasn't started, so nobody can claim a territory yet. Starting it is permanent and can be done once.</p>${button("startpresale", "Start presale", 'data-act="startpresale"', "btn-primary")}` + note("Takeovers open 2 days after you press this, and the first reward drop is the first 02:00 UTC after that.")));
     panels.push(panel("Acquisitions", `<p class="muted" style="font-size:13px;margin-bottom:12px">Currently <b>${sn.paused ? "paused" : "open"}</b>. Pausing never blocks withdrawals or reward claims.</p>${button("pause", sn.paused ? "Resume acquisitions" : "Pause acquisitions", `data-act="pause" data-value="${sn.paused ? 0 : 1}"`)}`));
-    panels.push(panel("Dollar rate for prices", form("prices", field("ethUsd", "USD per ETH", unitsToText(sn.ethUsd, 6)) + button("prices", "Update prices") + note("Prices are fixed amounts of ETH. This sets how much ETH $1 is worth and re-prices unclaimed territories only. Territories already owned keep their price. Buyers are protected by a maximum price in their wallet."))));
   }
   if (S.adminData && eq(S.adminData.treasury, S.account) && a)
     panels.push(panel("Your treasury balance", rows([["ETH to withdraw", fmtEth(a.ethCredit, 6) + " ETH"]]) + `<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">${button("withdrawEth", "Withdraw ETH", `data-act="withdraw" data-kind="withdrawEth" ${a.ethCredit === 0n ? "disabled" : ""}`, a.ethCredit > 0n ? "btn-primary" : "btn-secondary")}</div>` + note("This wallet is the treasury. The balance also includes any sale proceeds or unused payment credited to it.")));
@@ -60,7 +60,7 @@ function controlsTab(sn) {
 function contractTab(sn) {
   const copy = a => `<span class="copyrow">${addr(a)}<button class="btn btn-ghost btn-sm" data-act="copy" data-text="${a}" aria-label="Copy address ${short(a)}">Copy</button></span>`;
   return `<div class="admin-grid">
-    ${panel("Addresses", rows([["Game contract", copy(CONTRACT)], ["Owner", copy(sn.owner)], ["Treasury", S.adminData ? copy(S.adminData.treasury) : "—"]]))}
+    ${panel("Addresses", rows([["Game contract", copy(CONTRACT)], ["Price feed", S.adminData?.feed ? copy(S.adminData.feed) : "—"], ["Owner", copy(sn.owner)], ["Treasury", S.adminData ? copy(S.adminData.treasury) : "—"]]))}
     ${panel("Fixed rules", rows([["Presale prices", "Standard $2 · Prime $3 · Core $4"], ["Unclaimed after presale", "double"], ["Presale limit", "5 per wallet"], ["Presale ends", sn.state.started ? when(sn.state.activationTime) : "2 days after it starts"], ["Takeover price step", "+" + sn.stepBps / 100 + "%"], ["Takeover fee", sn.feeBps / 100 + "% (80% to holders)"]]) + note("These are built into the contract. Changing them means deploying a new contract."))}
     ${panel("Export", `<p class="muted" style="font-size:13px;margin-bottom:12px">Download all ${S.events.length} acquisitions as a spreadsheet file (CSV). Older entries may not include a time.</p><button class="btn btn-secondary btn-sm" data-act="export" ${S.evLoading || S.evErr ? "disabled" : ""}>Download activity CSV</button>`)}
   </div>`;

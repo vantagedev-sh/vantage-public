@@ -4,7 +4,7 @@ import { S } from "./state.js";
 import { refresh, refreshAccount } from "./data/sync.js";
 import { connect, disconnect, ensureChain } from "./wallet/wallet.js";
 import { txError } from "./wallet/errors.js";
-import { cancelFlow, confirmAcquire, depositRewards, prepareAcquire, saveOutpost, setPaused, setUnitWei, startPresale, transferOwnership, withdraw, adData, requestAd, decideAd, sponsorWithdraw, setAdTerms } from "./wallet/transactions.js";
+import { cancelFlow, confirmAcquire, depositRewards, prepareAcquire, saveOutpost, setPaused, startPresale, transferOwnership, withdraw, adData, requestAd, decideAd, sponsorWithdraw, setAdTerms } from "./wallet/transactions.js";
 import { toast } from "./ui/toast.js";
 import { go, route } from "./router.js";
 import { render } from "./render.js";
@@ -190,7 +190,6 @@ document.addEventListener("submit", async e => {
 });
 const ADMIN = {
   direct: d => askDeposit(d.calcEth),
-  prices: d => setUnitWei(d.ethUsd),
   transfer: d => askTransfer(d.newOwner),
   sponsor: d => askAd(d),
   adTerms: d => setAdTerms(d.adPrice, d.adShare)

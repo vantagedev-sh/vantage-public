@@ -19,16 +19,20 @@ Edit **`js/config.js`** only: set `contract` and `deployBlock` (and optionally `
 
 ## How the game works
 
-- Territories are bought with **ETH**. Prices are fixed amounts of ETH (`unitWei` = wei per $1, set at
-  deploy and changeable by the owner for unclaimed territories). Presale: Standard $2, Prime $3, Core $4.
-  After the presale unclaimed territories cost double. Every sale raises that territory's price 20%.
+- Territories are bought with **ETH**, but prices are fixed in **US dollars**: the contract converts the
+  dollar price to ETH at purchase using an ETH/USD feed (Chainlink's `AggregatorV3` interface). Presale:
+  Standard $2, Prime $3, Core $4. After the presale unclaimed territories cost double. Every sale raises
+  that territory's price 20%. A stale or invalid feed pauses buying (`maxPriceAge`).
+- Feeds: use Chainlink's ETH/USD feed if one exists on the chain, otherwise deploy `KeeperPriceFeed`
+  (a bot pushes the price, limited to 5% per update). `DeployTestnet` deploys a hand-set test feed;
+  `DeployMainnet` takes `FEED` (or deploys a `KeeperPriceFeed`).
 - Holder rewards (4% of each takeover price) are paid in **ETH** at the daily 02:00 UTC drop.
 - **The presale starts only when the owner presses Start presale** on the Admin page (Controls tab),
   which calls `startPresale()` once. Nothing can be bought before that.
 - `boostBps` / `setBooster` are a dormant hook for a later VANTAGE-token gacha. Nothing uses them yet.
 - `SponsorBoard` sells sector banners for ETH; set `sponsorBoard` in `js/config.js` to enable it. Its
   owners' share is added to the daily ETH drop. An empty `sponsorBoard` hides sponsor features.
-- Mainnet still needs an audit and a decision on the ETH rate for pricing.
+- Mainnet still needs an audit, an ETH/USD feed address and legal advice.
 
 ## Test on a local chain
 
@@ -47,7 +51,7 @@ profile, and serve the site. **Revert the config before publishing.**
 The presale lasts 2 days by default. Set `PRESALE_SECONDS` before deploying to
 shorten it, or move anvil's clock: `cast rpc evm_increaseTime 172800`, then
 `cast rpc evm_mine`. After deploying, press **Start presale** on the Admin page, or run
-`cast send <game> "startPresale()"`. Set `UNIT_WEI` to change the wei value of $1.
+`cast send <game> "startPresale()"`. Set `ETH_USD` (whole dollars) for the test feed's starting price.
 
 ## Publish
 

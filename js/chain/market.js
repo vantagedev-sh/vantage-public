@@ -15,10 +15,9 @@ async function readFixed() {
   return fixed = { feeBps: Number(W(words(fee)[0])), stepBps: Number(W(words(step)[0])) };
 }
 
-/* Prices are fixed amounts of ETH. The site shows dollars using the contract's own rate:
-   unitWei is the wei value of $1, so ETH is worth 1e24 / unitWei dollars (6 decimals). */
-export const usdOf = (wei, unitWei) => wei * 1000000n / unitWei;
-let unitNow = 0n; // the contract's current wei per $1, used to show past payments in dollars
+/* Territory prices are fixed in dollars (6 decimals); the contract converts them to ETH at purchase
+   using its ETH/USD feed, so the same dollar price needs more or less ETH as ETH moves. */
+const usdToWei = (usd, ethUsd) => ethUsd > 0n ? (usd * 10n ** 18n + ethUsd - 1n) / ethUsd : 0n;
 
 export async function readMarket() {
   const f = await readFixed();
@@ -28,28 +27,27 @@ export async function readMarket() {
   ]);
   const s = words(st).map(W);
   const sponsors = SPONSOR ? await readSponsors().catch(() => null) : null;
-  const unitWei = unitNow = s[2];
-  if (unitWei === 0n) throw new Error("The contract reports no ETH price.");
-  const ethUsd = 10n ** 24n / unitWei;
+  const ethUsd = s[2], priceUpdatedAt = Number(s[3]), maxPriceAge = Number(s[4]);
   const now = Number(BigInt(block.timestamp));
   const state = {
-    startTime: Number(s[0]), activationTime: Number(s[1]), unitWei, totalWeight: s[3], rewardPot: s[4], nextDrop: Number(s[5]),
-    periodStart: Number(s[7]), dropWeightTime: s[8], started: s[0] !== 0n, now
+    startTime: Number(s[0]), activationTime: Number(s[1]), totalWeight: s[5], rewardPot: s[6], nextDrop: Number(s[7]),
+    periodStart: Number(s[9]), dropWeightTime: s[10], started: s[0] !== 0n, now
   };
   const w = words(list), ow = words(outs), n = Number(W(w[1]));
   const territories = [];
   for (let id = 0; id < n; id++) {
-    const b = 2 + id * 4, owner = wAddr(w[b]), owned = !isZero(owner), price = W(w[b + 1]), o = 2 + id * 5;
+    const b = 2 + id * 4, owner = wAddr(w[b]), owned = !isZero(owner), priceUsd = W(w[b + 1]), o = 2 + id * 5;
     territories.push({
       id, sectorId: Math.floor(id / SECTOR_SIZE), index: id % SECTOR_SIZE, owned, owner: owned ? owner : null,
-      priceUsd: usdOf(price, unitWei), price, count: Number(W(w[b + 2])), last: Number(W(w[b + 3])),
+      priceUsd, price: usdToWei(priceUsd, ethUsd), count: Number(W(w[b + 2])), last: Number(W(w[b + 3])),
       outpost: decodeOutpost(ow.slice(o, o + 5))
     });
   }
   const sectors = SECTOR_META.map((m, id) => ({ id, ...m, first: id * SECTOR_SIZE, count: SECTOR_SIZE }));
   const snap = {
     sponsors, source: "live", sectors, territories, feeBps: f.feeBps, stepBps: f.stepBps, paused: s[6] === 1n, state,
-    owner: wAddr(words(own)[0]), unitWei, ethUsd
+    owner: wAddr(words(own)[0]), ethUsd, priceUpdatedAt, maxPriceAge,
+    priceStale: ethUsd === 0n || priceUpdatedAt > now || now - priceUpdatedAt > maxPriceAge
   };
   await readDropTimes(snap).catch(() => {});
   return snap;
@@ -99,8 +97,8 @@ export const readSponsorCredit = account => num(SPONSOR, SEL.credit, padAddr(acc
 
 /* Extra figures only the Admin page needs. */
 export async function readAdmin() {
-  const [treasury, eth] = await Promise.all([call(SEL.treasury), rpc("eth_getBalance", [CONTRACT, "latest"]).then(BigInt)]);
-  return { treasury: wAddr(words(treasury)[0]), eth };
+  const [treasury, eth, feed] = await Promise.all([call(SEL.treasury), rpc("eth_getBalance", [CONTRACT, "latest"]).then(BigInt), call(SEL.feed)]);
+  return { treasury: wAddr(words(treasury)[0]), eth, feed: wAddr(words(feed)[0]) };
 }
 
 /* A founder is any wallet with a presale claim. The counter never goes down, so "yes" is permanent,
@@ -158,12 +156,12 @@ async function scan() {
   return out;
 }
 
-/* TerritoryAcquired: indexed id, buyer, previousOwner; data paid, fee, nextPrice (all wei). */
+/* TerritoryAcquired: indexed id, buyer, previousOwner; data priceUsd, paid (wei), fee (wei), nextPriceUsd. */
 export function decodeAcquired(l) {
   const d = words(l.data).map(W), prev = wAddr(l.topics[3].slice(2)), territoryId = Number(BigInt(l.topics[1]));
   return {
     territoryId, sectorId: Math.floor(territoryId / SECTOR_SIZE), buyer: wAddr(l.topics[2].slice(2)), previousOwner: isZero(prev) ? null : prev,
-    inToken: false, paid: d[0], fee: d[1], nextPrice: d[2], get priceUsd() { return unitNow ? usdOf(this.paid, unitNow) : 0n; },
+    inToken: false, priceUsd: d[0], paid: d[1], fee: d[2], nextPriceUsd: d[3],
     tx: l.transactionHash, block: BigInt(l.blockNumber), logIndex: Number(BigInt(l.logIndex)), ts: null
   };
 }

@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
+import {IPriceFeed} from "./Interfaces.sol";
+
 /// @title VantageTerritories
 /// @notice 256 hex territories (4 sectors of 8x8) bought with ETH. Takeover fees are shared with
 ///         holders, in ETH, by weight and time held.
-/// @dev    UNAUDITED. Prices are fixed amounts of ETH set by the owner (`unitWei` = wei per $1);
-///         there is no price feed.
+/// @dev    UNAUDITED. Prices are fixed in US dollars and converted to ETH at purchase time using a
+///         Chainlink-style ETH/USD feed. USD values use 6 decimals.
 contract VantageTerritories {
     // ───────────────────────── Constants ─────────────────────────
     uint256 public constant TERRITORY_COUNT = 256;
@@ -14,6 +16,7 @@ contract VantageTerritories {
 
     // Claim price in dollars by tier: Standard $2, Prime $3, Core $4 in the presale, doubled after.
     uint256 public constant AFTER_PRESALE_MULTIPLIER = 2;
+    uint256 private constant USD = 1e6;
     uint256 public constant PRESALE_WALLET_LIMIT = 5;
     uint256 public constant PRICE_STEP_BPS = 2000; // +20% per acquisition
     uint256 public constant FEE_BPS = 500; // 5% of a takeover
@@ -32,7 +35,7 @@ contract VantageTerritories {
     // ───────────────────────── Types ─────────────────────────
     struct Territory {
         address owner;
-        uint96 priceWei; // takeover price once owned; unused while unowned
+        uint96 priceUsd; // takeover price once owned (6 decimals); unused while unowned
         uint32 count; // times acquired
         uint40 since; // when the current owner acquired it
     }
@@ -48,7 +51,9 @@ contract VantageTerritories {
     struct State {
         uint256 startTime; // 0 until the owner starts the presale
         uint256 activationTime; // when takeovers open
-        uint256 unitWei; // wei per $1
+        uint256 ethUsd; // USD per ETH from the feed, 6 decimals (0 if the feed can't be read)
+        uint256 priceUpdatedAt;
+        uint256 maxPriceAge;
         uint256 totalWeight;
         uint256 rewardPot; // ETH waiting for the next drop
         uint256 nextDrop; // when the pot is due
@@ -74,11 +79,12 @@ contract VantageTerritories {
 
     // ───────────────────────── Storage ─────────────────────────
     address public immutable treasury;
+    IPriceFeed public immutable feed;
+    uint256 public immutable maxPriceAge;
     uint256 public immutable presaleDuration;
 
     uint256 public startTime; // 0 until startPresale()
     uint256 public activationTime;
-    uint256 public unitWei;
 
     address public owner;
     bool public paused;
@@ -115,9 +121,10 @@ contract VantageTerritories {
         uint256 indexed territoryId,
         address indexed buyer,
         address indexed previousOwner,
+        uint256 priceUsd,
         uint256 paid,
         uint256 fee,
-        uint256 nextPrice
+        uint256 nextPriceUsd
     );
     event OutpostSaved(uint256 indexed territoryId, address indexed owner);
     event RewardAdded(address indexed from, uint256 amount, uint256 dropTime);
@@ -125,7 +132,6 @@ contract VantageTerritories {
     event RewardClaimed(address indexed account, uint256 amount);
     event Withdrawal(address indexed account, uint256 amount);
     event PresaleStarted(uint256 startTime, uint256 activationTime);
-    event UnitWeiSet(uint256 unitWei);
     event BoostSet(uint256 indexed territoryId, uint256 bps);
     event PausedSet(bool paused);
     event BoosterSet(address indexed booster);
@@ -142,6 +148,7 @@ contract VantageTerritories {
     error PresaleLimit();
     error PriceExceedsMax();
     error Underpaid();
+    error BadPrice();
     error TransferFailed();
     error NothingToWithdraw();
     error NotTerritoryOwner();
@@ -164,10 +171,13 @@ contract VantageTerritories {
         _lock = 1;
     }
 
-    constructor(address treasury_, uint256 unitWei_, uint256 presaleDuration_) {
-        if (treasury_ == address(0) || unitWei_ == 0 || presaleDuration_ == 0) revert BadConfig();
+    constructor(address treasury_, IPriceFeed feed_, uint256 maxPriceAge_, uint256 presaleDuration_) {
+        if (treasury_ == address(0) || address(feed_) == address(0) || maxPriceAge_ == 0 || presaleDuration_ == 0) {
+            revert BadConfig();
+        }
         treasury = treasury_;
-        unitWei = unitWei_;
+        feed = feed_;
+        maxPriceAge = maxPriceAge_;
         presaleDuration = presaleDuration_;
         owner = msg.sender;
     }
@@ -189,37 +199,53 @@ contract VantageTerritories {
         return startTime == 0 || block.timestamp < activationTime;
     }
 
-    /// @notice What an unclaimed territory costs: $2, $3 or $4 by tier, doubled once takeovers open.
-    function claimPrice(uint256 id) public view returns (uint256) {
+    /// @notice What an unclaimed territory costs in dollars: $2, $3 or $4 by tier, doubled once
+    ///         takeovers open.
+    function claimPriceUsd(uint256 id) public view returns (uint256) {
         uint256 dollars = baseWeightOf(id) / STANDARD_WEIGHT + 1; // weights 100, 200, 300 -> $2, $3, $4
-        return dollars * unitWei * (inPresale() ? 1 : AFTER_PRESALE_MULTIPLIER);
+        return dollars * USD * (inPresale() ? 1 : AFTER_PRESALE_MULTIPLIER);
     }
 
-    /// @notice What the next buyer pays, in wei.
-    function priceOf(uint256 id) public view returns (uint256) {
+    /// @notice What the next buyer pays, in dollars.
+    function priceUsdOf(uint256 id) public view returns (uint256) {
         if (id >= TERRITORY_COUNT) revert BadTerritory();
         Territory storage t = _territories[id];
-        return t.owner == address(0) ? claimPrice(id) : t.priceWei;
+        return t.owner == address(0) ? claimPriceUsd(id) : t.priceUsd;
     }
 
-    /// @notice Changes the wei value of $1. It re-prices unclaimed tiles only; owned tiles keep
-    ///         their ETH price.
-    function setUnitWei(uint256 value) external onlyOwner {
-        if (value == 0) revert BadConfig();
-        unitWei = value;
-        emit UnitWeiSet(value);
+    /// @dev The feed's answer as USD per ETH with 6 decimals, and when it was updated. Never reverts
+    ///      on a stale answer, so the site can still show state.
+    function _rawEthUsd() private view returns (uint256 ethUsd, uint256 updatedAt) {
+        try feed.latestRoundData() returns (uint80, int256 answer, uint256, uint256 at, uint80) {
+            if (answer <= 0) return (0, at);
+            uint8 d = feed.decimals();
+            ethUsd = d >= 6 ? uint256(answer) / 10 ** (d - 6) : uint256(answer) * 10 ** (6 - d);
+            updatedAt = at;
+        } catch {}
+    }
+
+    function _ethUsd() private view returns (uint256 ethUsd) {
+        uint256 at;
+        (ethUsd, at) = _rawEthUsd();
+        if (ethUsd == 0 || at > block.timestamp || block.timestamp - at > maxPriceAge) revert BadPrice();
+    }
+
+    /// @notice Current cost of a territory in dollars and in wei (rounded up).
+    function quote(uint256 id) public view returns (uint256 usd, uint256 weiAmount) {
+        usd = priceUsdOf(id);
+        weiAmount = (usd * 1e18 + _ethUsd() - 1) / _ethUsd();
     }
 
     // ───────────────────────── Acquisition ─────────────────────────
     function acquire(uint256 id, uint256 maxWei) external payable nonReentrant {
-        uint256 cost = priceOf(id);
+        (uint256 usd, uint256 cost) = quote(id);
         if (cost > maxWei) revert PriceExceedsMax();
         if (msg.value < cost) revert Underpaid();
         if (msg.value > cost) ethCredit[msg.sender] += msg.value - cost;
-        _acquire(id, cost);
+        _acquire(id, usd, cost);
     }
 
-    function _acquire(uint256 id, uint256 cost) private {
+    function _acquire(uint256 id, uint256 usd, uint256 cost) private {
         if (paused) revert Paused();
         if (startTime == 0 || block.timestamp < startTime) revert NotStarted();
         Territory storage t = _territories[id];
@@ -233,14 +259,14 @@ contract VantageTerritories {
 
         _moveWeight(id, prev, msg.sender);
 
-        uint256 nextPrice = cost * (BPS + PRICE_STEP_BPS) / BPS;
+        uint256 nextUsd = usd * (BPS + PRICE_STEP_BPS) / BPS;
         t.owner = msg.sender;
-        t.priceWei = uint96(nextPrice);
+        t.priceUsd = uint96(nextUsd);
         t.count += 1;
         t.since = uint40(block.timestamp);
 
         uint256 fee = _split(prev, cost);
-        emit TerritoryAcquired(id, msg.sender, prev, cost, fee, nextPrice);
+        emit TerritoryAcquired(id, msg.sender, prev, usd, cost, fee, nextUsd);
     }
 
     /// @dev First claims go to the treasury. Takeovers pay the seller 95%.
@@ -513,7 +539,8 @@ contract VantageTerritories {
     function getState() external view returns (State memory s) {
         s.startTime = startTime;
         s.activationTime = activationTime;
-        s.unitWei = unitWei;
+        (s.ethUsd, s.priceUpdatedAt) = _rawEthUsd();
+        s.maxPriceAge = maxPriceAge;
         s.totalWeight = totalWeight;
         s.paused = paused ? 1 : 0;
         if (startTime == 0) {
@@ -540,7 +567,7 @@ contract VantageTerritories {
         list = new Territory[](end - start);
         for (uint256 i = start; i < end; i++) {
             Territory memory t = _territories[i];
-            if (t.owner == address(0)) t.priceWei = uint96(claimPrice(i));
+            if (t.owner == address(0)) t.priceUsd = uint96(claimPriceUsd(i));
             list[i - start] = t;
         }
     }

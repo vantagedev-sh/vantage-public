@@ -2,6 +2,8 @@
 pragma solidity 0.8.24;
 
 import {VantageTerritories as VT} from "../src/VantageTerritories.sol";
+import {TestEthUsdFeed} from "../src/testnet/TestEthUsdFeed.sol";
+import {IPriceFeed} from "../src/Interfaces.sol";
 
 interface Vm {
     function warp(uint256) external;
@@ -49,13 +51,15 @@ contract VantageTerritoriesTest {
     Vm private constant vm = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
 
     VT game;
+    TestEthUsdFeed feed;
 
     address constant TREASURY = address(0xBEEF);
     address constant ALICE = address(0xA11CE);
     address constant BOB = address(0xB0B);
     address constant CAROL = address(0xCA201);
 
-    uint256 constant UNIT = 0.0005 ether; // wei per $1, i.e. $2,000 per ETH
+    int256 constant ETH_USD = 2000e8; // $2,000 per ETH, 8 decimals like Chainlink
+    uint256 constant MAX_AGE = 30 days;
     uint256 constant PRESALE = 2 days;
     uint256 constant T0 = 1_000_000;
     uint256 constant STANDARD = 0; // weight 100
@@ -64,7 +68,8 @@ contract VantageTerritoriesTest {
 
     function setUp() public {
         vm.warp(T0);
-        game = new VT(TREASURY, UNIT, PRESALE);
+        feed = new TestEthUsdFeed(ETH_USD);
+        game = new VT(TREASURY, IPriceFeed(address(feed)), MAX_AGE, PRESALE);
         address[3] memory users = [ALICE, BOB, CAROL];
         for (uint256 i; i < 3; i++) vm.deal(users[i], 10 ether);
     }
@@ -88,7 +93,7 @@ contract VantageTerritoriesTest {
     }
 
     function buy(address who, uint256 id) internal returns (uint256 cost) {
-        cost = game.priceOf(id);
+        (, cost) = game.quote(id);
         vm.prank(who);
         game.acquire{value: cost}(id, cost);
     }
@@ -105,7 +110,7 @@ contract VantageTerritoriesTest {
     // ───────── manual presale start ─────────
     function testNothingCanBeBoughtBeforeStart() public {
         eq(game.startTime(), 0);
-        uint256 cost = game.priceOf(0);
+        (, uint256 cost) = game.quote(0);
         vm.prank(ALICE);
         vm.expectRevert(VT.NotStarted.selector);
         game.acquire{value: cost}(0, cost);
@@ -132,18 +137,22 @@ contract VantageTerritoriesTest {
 
     // ───────── prices ─────────
     function testPresalePricesByTier() public {
-        eq(game.priceOf(STANDARD), 2 * UNIT);
-        eq(game.priceOf(PRIME), 3 * UNIT);
-        eq(game.priceOf(CORE), 4 * UNIT);
+        eq(game.priceUsdOf(STANDARD), 2e6);
+        eq(game.priceUsdOf(PRIME), 3e6);
+        eq(game.priceUsdOf(CORE), 4e6);
+        (, uint256 w) = game.quote(STANDARD);
+        eq(w, 0.001 ether); // $2 at $2,000 per ETH
+        (, w) = game.quote(CORE);
+        eq(w, 0.002 ether);
         start();
-        eq(game.priceOf(STANDARD), 2 * UNIT);
+        eq(game.priceUsdOf(STANDARD), 2e6);
     }
 
     function testUnclaimedPricesDoubleAfterPresale() public {
         activate();
-        eq(game.priceOf(STANDARD), 4 * UNIT);
-        eq(game.priceOf(PRIME), 6 * UNIT);
-        eq(game.priceOf(CORE), 8 * UNIT);
+        eq(game.priceUsdOf(STANDARD), 4e6);
+        eq(game.priceUsdOf(PRIME), 6e6);
+        eq(game.priceUsdOf(CORE), 8e6);
     }
 
     function testPresaleClaimGoesToTreasury() public {
@@ -151,14 +160,14 @@ contract VantageTerritoriesTest {
         uint256 cost = buy(ALICE, STANDARD);
         eq(game.ethCredit(TREASURY), cost);
         eq(game.rewardPot(), 0);
-        eq(game.priceOf(STANDARD), cost * 12 / 10);
+        eq(game.priceUsdOf(STANDARD), 2.4e6);
     }
 
     function testPresaleBlocksTakeoverUntilExactActivation() public {
         start();
         buy(ALICE, STANDARD);
         vm.warp(game.activationTime() - 1);
-        uint256 cost = game.priceOf(STANDARD);
+        (, uint256 cost) = game.quote(STANDARD);
         vm.prank(BOB);
         vm.expectRevert(VT.PresaleNoTakeover.selector);
         game.acquire{value: cost}(STANDARD, cost);
@@ -169,7 +178,7 @@ contract VantageTerritoriesTest {
     function testPresaleWalletLimitEndsAtActivation() public {
         start();
         for (uint256 i; i < 5; i++) buy(ALICE, i);
-        uint256 cost = game.priceOf(5);
+        (, uint256 cost) = game.quote(5);
         vm.prank(ALICE);
         vm.expectRevert(VT.PresaleLimit.selector);
         game.acquire{value: cost}(5, cost);
@@ -177,21 +186,58 @@ contract VantageTerritoriesTest {
         buy(ALICE, 5);
     }
 
-    function testUnitWeiChangesOnlyUnclaimedPrices() public {
+    function testDollarPriceHoldsWhenEthMoves() public {
         start();
-        uint256 paid = buy(ALICE, STANDARD);
-        game.setUnitWei(UNIT * 2);
-        eq(game.priceOf(STANDARD), paid * 12 / 10);
-        eq(game.priceOf(1), 2 * 2 * UNIT);
-        vm.prank(ALICE);
-        vm.expectRevert(VT.NotOwner.selector);
-        game.setUnitWei(1);
+        (, uint256 before) = game.quote(STANDARD);
+        eq(before, 0.001 ether);
+        feed.setPrice(4000e8); // ETH doubles
+        (uint256 usd, uint256 afterWei) = game.quote(STANDARD);
+        eq(usd, 2e6); // still $2
+        eq(afterWei, 0.0005 ether); // so half the ETH
+        feed.setPrice(1000e8); // ETH halves
+        (, afterWei) = game.quote(STANDARD);
+        eq(afterWei, 0.002 ether);
+        // An owned tile's takeover price is also a dollar price.
+        feed.setPrice(2000e8);
+        buy(ALICE, STANDARD);
+        vm.warp(game.activationTime());
+        feed.setPrice(4000e8);
+        (usd, afterWei) = game.quote(STANDARD);
+        eq(usd, 2.4e6);
+        eq(afterWei, 0.0006 ether);
+    }
+
+    function testBadOrStalePriceBlocksBuying() public {
+        start();
+        feed.setPrice(0);
+        vm.expectRevert(VT.BadPrice.selector);
+        game.quote(STANDARD);
+        feed.setPrice(-5);
+        vm.expectRevert(VT.BadPrice.selector);
+        game.quote(STANDARD);
+        feed.setPrice(ETH_USD);
+        game.quote(STANDARD);
+        vm.warp(block.timestamp + MAX_AGE);
+        game.quote(STANDARD);
+        vm.warp(block.timestamp + 1);
+        vm.expectRevert(VT.BadPrice.selector);
+        game.quote(STANDARD);
+        feed.setPrice(ETH_USD); // refreshing the feed fixes it
+        game.quote(STANDARD);
+    }
+
+    function testStateShowsPriceEvenWhenStale() public {
+        vm.warp(block.timestamp + MAX_AGE + 5);
+        VT.State memory st = game.getState();
+        eq(st.ethUsd, 2000e6);
+        eq(st.maxPriceAge, MAX_AGE);
+        require(block.timestamp - st.priceUpdatedAt > MAX_AGE, "stale");
     }
 
     // ───────── payments ─────────
     function testSlippageUnderpayAndRefund() public {
         start();
-        uint256 cost = game.priceOf(0);
+        (, uint256 cost) = game.quote(0);
         vm.startPrank(ALICE);
         vm.expectRevert(VT.PriceExceedsMax.selector);
         game.acquire{value: cost}(0, cost - 1);
@@ -211,18 +257,18 @@ contract VantageTerritoriesTest {
         start();
         buy(ALICE, 0);
         vm.warp(game.activationTime());
-        uint256 cost = game.priceOf(0);
+        (, uint256 cost) = game.quote(0);
         vm.prank(ALICE);
         vm.expectRevert(VT.AlreadyYours.selector);
         game.acquire{value: cost}(0, cost);
         vm.expectRevert(VT.BadTerritory.selector);
-        game.priceOf(256);
+        game.priceUsdOf(256);
     }
 
     function testPausedBlocksBuying() public {
         start();
         game.setPaused(true);
-        uint256 cost = game.priceOf(0);
+        (, uint256 cost) = game.quote(0);
         vm.prank(ALICE);
         vm.expectRevert(VT.Paused.selector);
         game.acquire{value: cost}(0, cost);
@@ -251,7 +297,7 @@ contract VantageTerritoriesTest {
         eq(game.ethCredit(ALICE), cost - fee);
         eq(game.rewardPot(), fee * 80 / 100);
         eq(game.ethCredit(TREASURY), first + fee - fee * 80 / 100);
-        eq(game.priceOf(STANDARD), cost * 12 / 10);
+        eq(game.priceUsdOf(STANDARD), 2.88e6);
     }
 
     function testDropPaysHoldersInEth() public {

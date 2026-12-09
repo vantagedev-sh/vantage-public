@@ -2,7 +2,7 @@
 import { CONTRACT } from "../config.js";
 import { SEL, TOPIC_ACQUIRED } from "../chain/abi.js";
 import { eq, parseUnits, utf8Hex, parsePercent } from "../lib/format.js";
-import { pad, padAddr, rpc } from "../chain/rpc.js";
+import { W, call, pad, padAddr, rpc, words } from "../chain/rpc.js";
 import { decodeAcquired, readAccount, readMarket } from "../chain/market.js";
 import { S } from "../state.js";
 import { refresh } from "../data/sync.js";
@@ -36,12 +36,12 @@ export async function prepareAcquire(id) {
     await ensureChain(); if (stale()) return;
     S.flow = { kind: "prep", id, stage: "price" }; render();
     const snap = await readMarket();
-    const [acct, bal, gp] = await Promise.all([readAccount(S.account), rpc("eth_getBalance", [S.account, "latest"]), rpc("eth_gasPrice")]);
+    const [q, acct, bal, gp] = await Promise.all([call(SEL.quote, pad(id)), readAccount(S.account), rpc("eth_getBalance", [S.account, "latest"]), rpc("eth_gasPrice")]);
     if (stale()) return;
     S.snap = snap; S.acct = acct;
     const t = snap.territories[id]; if (!t) throw new Error("Territory not found on contract.");
     if (eq(t.owner, S.account)) { S.flow = { kind: "idle" }; render(); return; }
-    const cost = t.price, usd = t.priceUsd, max = cost + (cost * SLIPPAGE_BPS) / 10000n;
+    const [usd, cost] = words(q).map(W), max = cost + (cost * SLIPPAGE_BPS) / 10000n;
     const balance = BigInt(bal), gasPrice = BigInt(gp);
     const tx = { to: CONTRACT, data: "0x" + SEL.acquire + pad(id) + pad(max), value: hex(max) };
     S.flow = { kind: "prep", id, stage: "simulate" }; render();
@@ -148,12 +148,6 @@ export const setPaused = value => toGame("pause", ["setPaused", value ? 1 : 0], 
 function invalid(e) { toast("error", "Check the value", e.message); return false; }
 /** Owner only. Opens the presale now; takeovers open when it ends. */
 export const startPresale = () => toGame("startPresale", ["startPresale"], "Presale started");
-/** Owner only. Sets how many wei $1 is worth, which re-prices unclaimed territories. */
-export async function setUnitWei(ethUsdText) {
-  let ethUsd;
-  try { ethUsd = parseUnits(ethUsdText, 6, "the ETH price in dollars"); if (ethUsd === 0n) throw new Error("The price must be above zero."); } catch (e) { return invalid(e); }
-  return toGame("unit", ["setUnitWei", 10n ** 24n / ethUsd], "Prices updated");
-}
 /** Open to anyone: adds ETH to the next drop for territory owners. */
 export async function depositRewards(textAmount) {
   let amount;

@@ -20,6 +20,13 @@ function walletBtn() {
   return `<button class="wallet" data-act="disconnect" title="Disconnect ${S.account}"><i></i>${short(S.account)}${S.balance !== null ? `<span class="subtle bal">${fmtEth(S.balance, 4)} ETH</span>` : ""}</button>`;
 }
 const ADMIN_NAV = ["/app/admin", "Admin", '<circle cx="8" cy="8" r="2.5"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4"/>'];
+/* Sale proceeds are held in the contract, not sent automatically, so remind the owner to withdraw them. */
+function creditPrompt() {
+  const a = S.acct;
+  if (!LIVE || !S.account || S.chainId !== NET.id || !a || a.ethCredit <= 0n) return "";
+  const busy = S.wd.kind !== "idle", mine = busy && S.wd.action === "withdrawEth";
+  return `<div class="page" style="padding-bottom:0"><div class="sale" role="status"><b>${fmtEth(a.ethCredit, 6)} ETH is ready to withdraw</b><span>When someone takes over a territory of yours, your share is held for you in the contract. It isn't sent to your wallet until you withdraw it.</span><button class="btn btn-primary btn-sm" data-act="withdraw" data-kind="withdrawEth" ${busy ? "disabled" : ""}>${mine ? '<span class="spin"></span>' + (S.wd.kind === "sign" ? "Confirm in wallet" : "Confirming") : "Withdraw ETH"}</button></div></div>`;
+}
 export function appShell(path, q) {
   const items = canAdmin() ? [...NAV, ADMIN_NAV] : NAV;
   const cur = items.find(n => n[0] === "/app" ? path === "/app" : path.startsWith(n[0]));
@@ -43,6 +50,6 @@ export function appShell(path, q) {
     <header class="topbar"><button class="btn btn-ghost btn-sm only-m" style="padding:0 8px" data-act="opennav" aria-label="Open menu">☰</button><h1>${path.startsWith("/app/profile/") ? "Profile" : cur ? cur[1] : "VANTAGE"}</h1>
       <div class="r"><span class="net"><i></i><span class="nm">${NET.name}</span><span class="mono subtle" style="font-size:11px">${NET.id}</span></span>${walletBtn()}</div></header>
     ${!LIVE ? `<div class="banner">The game isn't set up on this site yet. The map shows labelled sample data, and buying is switched off. <a href="#/docs?s=data" data-scroll="data" style="text-decoration:underline">What sample data means</a></div>` : ""}
-    <main>${page}</main>
+    ${creditPrompt()}<main>${page}</main>
   </div></div>`;
 }

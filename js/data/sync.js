@@ -4,6 +4,8 @@ import { rpc } from "../chain/rpc.js";
 import { readAccount, readAdmin, readDropTimes, readEvents, readFounders, readMarket } from "../chain/market.js";
 import { S } from "../state.js";
 import { render } from "../render.js";
+import { toast } from "../ui/toast.js";
+import { fmtEth } from "../lib/format.js";
 
 export async function refresh() {
   if (!LIVE) return;
@@ -28,7 +30,13 @@ export async function refreshAccount() {
   try { S.balance = BigInt(await rpc("eth_getBalance", [S.account, "latest"])); } catch {}
   if (LIVE && S.snap) try {
     const account = S.account, a = await readAccount(account);
-    if (account === S.account) S.acct = a;
+    if (account === S.account) {
+      // Let the owner know when ETH arrives while they have the site open (for example after a takeover).
+      const before = S.creditSeen?.account === account ? S.creditSeen.value : null;
+      if (before !== null && a.ethCredit > before) toast("success", "ETH is ready to withdraw", fmtEth(a.ethCredit, 6) + " ETH is waiting for you. Press Withdraw ETH at the top of the page.", 9000);
+      S.creditSeen = { account, value: a.ethCredit };
+      S.acct = a;
+    }
   } catch {}
   if (LIVE) await refreshAdmin();
 }

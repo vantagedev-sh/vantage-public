@@ -1,5 +1,5 @@
 /* Owner dashboard and controls. The contract enforces every permission; this page only hides what would revert. */
-import { CONTRACT, LIVE, SPONSOR } from "../../config.js";
+import { CONTRACT, LIVE, PRESALE_TEXT, SPONSOR } from "../../config.js";
 import { eq, esc, fmtEth, fmtUsd, short, unitsToText } from "../../lib/format.js";
 import { leaderboard } from "../../data/stats.js";
 import { revenue } from "../../data/admin.js";
@@ -47,7 +47,7 @@ function controlsTab(sn) {
   if (isOwner()) {
     panels.push(panel("Presale", st.started
       ? rows([["Started", when(st.startTime)], ["Takeovers open", when(st.activationTime)], ["Status", inPresale(sn) ? pill("good", "Presale running") : pill("", "Presale over")]])
-      : `<p class="muted" style="font-size:13px;margin-bottom:12px">The presale hasn't started, so nobody can claim a territory yet. Starting it is permanent and can be done once.</p>${button("startpresale", "Start presale", 'data-act="startpresale"', "btn-primary")}` + note("Takeovers open 2 days after you press this, and the first reward drop is the first 02:00 UTC after that.")));
+      : `<p class="muted" style="font-size:13px;margin-bottom:12px">The presale hasn't started, so nobody can claim a territory yet. Starting it is permanent and can be done once.</p>${button("startpresale", "Start presale", 'data-act="startpresale"', "btn-primary")}` + note(`Takeovers open ${PRESALE_TEXT} after you press this, and the first reward drop is the first 02:00 UTC after that.`)));
     panels.push(panel("Acquisitions", `<p class="muted" style="font-size:13px;margin-bottom:12px">Currently <b>${sn.paused ? "paused" : "open"}</b>. Pausing never blocks withdrawals or reward claims.</p>${button("pause", sn.paused ? "Resume acquisitions" : "Pause acquisitions", `data-act="pause" data-value="${sn.paused ? 0 : 1}"`)}`));
   }
   if (S.adminData && eq(S.adminData.treasury, S.account) && a)
@@ -61,7 +61,7 @@ function contractTab(sn) {
   const copy = a => `<span class="copyrow">${addr(a)}<button class="btn btn-ghost btn-sm" data-act="copy" data-text="${a}" aria-label="Copy address ${short(a)}">Copy</button></span>`;
   return `<div class="admin-grid">
     ${panel("Addresses", rows([["Game contract", copy(CONTRACT)], ["Price feed", S.adminData?.feed ? copy(S.adminData.feed) : "—"], ["Owner", copy(sn.owner)], ["Treasury", S.adminData ? copy(S.adminData.treasury) : "—"]]))}
-    ${panel("Fixed rules", rows([["Presale prices", "Standard $2 · Prime $3 · Core $4"], ["Unclaimed after presale", "double"], ["Presale limit", "5 per wallet"], ["Presale ends", sn.state.started ? when(sn.state.activationTime) : "2 days after it starts"], ["Takeover price step", "+" + sn.stepBps / 100 + "%"], ["Takeover fee", sn.feeBps / 100 + "% (80% to holders)"]]) + note("These are built into the contract. Changing them means deploying a new contract."))}
+    ${panel("Fixed rules", rows([["Presale prices", "Standard $2 · Prime $3 · Core $4"], ["Unclaimed after presale", "double"], ["Presale limit", "5 per wallet"], ["Presale ends", sn.state.started ? when(sn.state.activationTime) : PRESALE_TEXT + " after it starts"], ["Takeover price step", "+" + sn.stepBps / 100 + "%"], ["Takeover fee", sn.feeBps / 100 + "% (80% to holders)"]]) + note("These are built into the contract. Changing them means deploying a new contract."))}
     ${panel("Export", `<p class="muted" style="font-size:13px;margin-bottom:12px">Download all ${S.events.length} acquisitions as a spreadsheet file (CSV). Older entries may not include a time.</p><button class="btn btn-secondary btn-sm" data-act="export" ${S.evLoading || S.evErr ? "disabled" : ""}>Download activity CSV</button>`)}
   </div>`;
 }

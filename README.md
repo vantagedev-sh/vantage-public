@@ -118,3 +118,7 @@ used at call time, so module load order is safe.
   `heroTimer` from the renderer.
 - The Deployment section of the docs page now points to `js/config.js` instead
   of "the top of the script".
+
+## License
+
+MIT. See [LICENSE](LICENSE).

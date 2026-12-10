@@ -19,14 +19,16 @@
 .cell{position:relative;transform-style:preserve-3d}
 .cell .hit{position:absolute;inset:0;z-index:2;width:100%;height:100%;opacity:0;transform:translateZ(.5px)}
 .cube .tile{position:absolute;inset:2px;aspect-ratio:auto;display:block;border-radius:3px;pointer-events:none;transition:transform .22s var(--ease),box-shadow .22s,background-color .2s,filter .2s,opacity .25s}
-.cube .tile.av{background:rgba(110,231,255,.045);border:1px solid rgba(110,231,255,.16)}
-.cube .tile.o1{background:#2B6E85}.cube .tile.o2{background:#3590AA}.cube .tile.o3{background:#4FB8D2}.cube .tile.o5{background:#8BE9FF}
-.cube .tile.own{box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 0 8px rgba(79,184,210,.35)}
-.cube .tile.me{background:#C6F432;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 0 12px rgba(198,244,50,.55)}
+.cube .tile.av{background:rgba(110,231,255,.03);border:1px solid rgba(110,231,255,.14)}
+.cube .tile.av.tier-prime{background:rgba(183,156,255,.08);border-color:rgba(183,156,255,.55)}
+.cube .tile.av.tier-core{background:rgba(255,194,75,.09);border-color:rgba(255,194,75,.7)}
+.cube .tile.o1{background:#2A4A5C}.cube .tile.o2{background:#2F6078}.cube .tile.o3{background:#37789A}.cube .tile.o5{background:#4A97BD}
+.cube .tile.own{box-shadow:inset 0 0 0 1px rgba(5,19,26,.55),inset 0 1px 0 rgba(255,255,255,.14)}
+.cube .tile.me{background:#C6F432;box-shadow:inset 0 0 0 1px rgba(5,19,26,.55),0 0 10px rgba(198,244,50,.5)}
 .cell .hit:hover+.tile,.cell .hit:focus-visible+.tile{transform:translateZ(calc(var(--s) * .06));filter:brightness(1.3);box-shadow:0 0 0 1px #CFF6FF,0 0 18px rgba(110,231,255,.75)}
 .cell .hit:focus-visible+.tile{outline:2px solid var(--lime)}
 .cell .hit:hover+.tile.av{background:rgba(110,231,255,.28)}
-.cube .tile.sel{transform:translateZ(calc(var(--s) * .075));box-shadow:0 0 0 2px var(--lime),0 0 20px rgba(198,244,50,.7)}
+.cube .tile.sel{transform:translateZ(calc(var(--s) * .075));box-shadow:0 0 0 2px #fff,0 0 0 4px rgba(5,19,26,.9),0 0 20px 4px rgba(255,255,255,.55)}
 .cube .tile.sel::before{content:none}
 .cube .tile.ping{animation:ping 1.4s var(--ease)}
 @keyframes ping{30%{filter:brightness(2.1);box-shadow:0 0 16px #8BE9FF}}
@@ -48,7 +50,7 @@
 .cube-ctl{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
 .cube-ctl button{padding:5px 12px;border:1px solid rgba(110,231,255,.22);border-radius:5px;background:rgba(110,231,255,.04);font:11px var(--mono);color:#A9CBD8;transition:background .2s,border-color .2s}
 .cube-ctl button:hover{background:rgba(110,231,255,.14);border-color:rgba(110,231,255,.5);color:#EAFBFF}
-.cube-legend .k-av{border:1px solid rgba(110,231,255,.4)}.cube-legend .k-own{background:#3590AA}.cube-legend .k-hot{background:#8BE9FF}.cube-legend .k-me{background:#C6F432}
+.cube-legend .k-av{border:1px solid rgba(110,231,255,.4)}.cube-legend .k-own{background:#2F6078}.cube-legend .k-hot{background:#4A97BD}.cube-legend .k-me{background:#C6F432}
 .canvas .cube-stage{--s:min(430px,58vw)}
 @media (min-width:1024px) and (max-width:1279px){.canvas .cube-stage{--s:min(360px,32vw)}}
 @media (max-width:767px){.cube-stage{--s:min(300px,66vw)}.canvas .cube-stage{--s:min(300px,62vw)}}
@@ -68,19 +70,18 @@ button.tile:hover,button.tile:focus-visible{transform:translateY(-4px) scale(1.1
 .cf-board b{font-weight:500;color:var(--lime)}.cf-board em{font-style:normal;color:#8FB7C7;overflow:hidden;text-overflow:ellipsis}
 .cf-board.vacant{display:flex;align-items:center;justify-content:center;border-style:dashed;border-color:rgba(110,231,255,.22);background:none;color:#5F8695;white-space:nowrap}
 .cube .tile.bb{display:flex;align-items:center;justify-content:center;overflow:hidden;font:600 calc(var(--s) * .042) var(--sans);font-style:normal;line-height:1;color:#05131A}
-.cube .tile.av.bb{color:#EAFBFF}
+.cube .tile.av.bb,.cube .tile.o1.bb,.cube .tile.o2.bb,.cube .tile.o3.bb{color:#EAFBFF}
 .cube .tile:not(.bb){font-size:0}
 .show-highlight .cube .tile:not(.hl){opacity:.14}
 .tip>div .tip-bb{display:grid;margin-top:4px;padding-top:4px;border-top:1px solid var(--line);max-width:220px;white-space:normal;overflow-wrap:anywhere;color:var(--fg)}
 .tip-bb span{color:var(--fg-muted)}
 
-/* Tiers: an inner frame, so it stays visible whatever the tile's ownership colour. */
-.cube .tile.tier-prime::after,.cube .tile.tier-core::after{content:"";position:absolute;left:0;top:0;width:auto;height:auto;margin:0;inset:2px;border:1px solid rgba(183,156,255,.95);border-radius:2px;background:none}
-.cube .tile.tier-core::after{border:2px solid #FFC24B;box-shadow:0 0 6px rgba(255,194,75,.65),inset 0 0 6px rgba(255,194,75,.35)}
-.cube .tile.me.tier-prime::after{border-color:#4B2FA0}.cube .tile.me.tier-core::after{border-color:#7A4E00}
+/* Tiers: a corner marker on a dark ring, so it reads on any ownership colour. Prime is a circle, Core a diamond. */
+.cube .tile.tier-prime::after,.cube .tile.tier-core::after{content:"";position:absolute;top:2px;right:2px;width:28%;height:28%;margin:0;background:#B79CFF;border-radius:50%;box-shadow:0 0 0 1.5px #05131A}
+.cube .tile.tier-core::after{width:34%;height:34%;background:#FFC24B;border-radius:1px;transform:rotate(45deg);transform-origin:center;top:4px;right:4px;box-shadow:0 0 0 1.5px #05131A,0 0 6px rgba(255,194,75,.8)}
 .sectors .tile.tier-prime{outline:1px solid rgba(183,156,255,.55);outline-offset:-3px}
 .sectors .tile.tier-core{outline:2px solid rgba(255,194,75,.9);outline-offset:-4px}
-.cube-legend .k-prime{border:1.5px solid #B79CFF}.cube-legend .k-core{border:2px solid #FFC24B}
+.cube-legend .k-prime{background:#B79CFF;border-radius:50%;box-shadow:0 0 0 1.5px #05131A,0 0 0 2.5px rgba(183,156,255,.35)}.cube-legend .k-core{background:#FFC24B;transform:rotate(45deg) scale(.85);border-radius:1px;box-shadow:0 0 0 1.5px #05131A}
 .tier-tag{display:inline-block;padding:1px 8px;border-radius:4px;border:1px solid var(--line-strong);font:11px var(--mono);text-transform:uppercase;letter-spacing:.06em}
 .tier-tag.prime{border-color:#B79CFF;color:#CDBBFF}.tier-tag.core{border-color:#FFC24B;color:#FFD27A;box-shadow:0 0 12px -3px rgba(255,194,75,.8)}
 

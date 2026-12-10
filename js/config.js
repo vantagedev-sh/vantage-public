@@ -14,7 +14,7 @@ export const CONFIG = {
   presaleDays: 1,          // how long the presale lasts on the deployed contract (fixed at deployment); used only for wording
   hiddenOutposts: [],    // optional: territory ids whose billboard text the site must not show, e.g. [12, 70]
   rpcUrl: "",              // optional: your Alchemy/provider URL; empty = official public RPC
-  social: { x: "https://x.com/vantageinrh", discord: "", github: "" } // optional; empty links are hidden
+  social: { x: "https://x.com/vantageinrh", discord: "", github: "https://github.com/vantagedev-sh/vantage-public" } // optional; empty links are hidden
 };
 
 const NETWORKS = {

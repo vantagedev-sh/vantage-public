@@ -23,6 +23,8 @@ const NETWORKS = {
   local: { id: 31337, name: "Local Anvil", rpc: "http://127.0.0.1:8545", explorer: "" }
 };
 export const NET = NETWORKS[CONFIG.network] || NETWORKS.testnet;
+/* The VANTAGE token lives on mainnet whichever network the game itself is pointed at, so its link always uses the mainnet explorer. */
+export const TOKEN = { address: "0xe6912790967486642f1701f69498b25c7e9181b5", symbol: "VANT", url: NETWORKS.mainnet.explorer + "/token/0xe6912790967486642f1701f69498b25c7e9181b5" };
 export const RPC_URL = CONFIG.rpcUrl || NET.rpc;
 export const CONTRACT = /^0x[0-9a-fA-F]{40}$/.test(CONFIG.contract) ? CONFIG.contract.toLowerCase() : null;
 export const DEPLOY_BLOCK = /^\d+$/.test(CONFIG.deployBlock) ? BigInt(CONFIG.deployBlock) : null;

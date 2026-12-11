@@ -34,8 +34,8 @@ function ticker() {
   const sn = S.snap; if (!sn) return "";
   const items = [];
   items.push(sn.source === "live" ? `Live on <b>${NET.name}</b>` : `<b>Sample data</b> · illustrative only`);
-  if (sn.state) items.push(`Reward drop daily at <b>02:00 UTC</b> · after the presale`);
-  if (sn.state) items.push(!sn.state.started ? `Presale <b>not started</b> yet` : inPresale(sn) ? `Presale open · from <b>${fmtUsd(2000000n)}</b> per territory` : `Open market · takeovers are live`);
+  if (sn.state) items.push(`Reward drop daily at <b>02:00 UTC</b>`);
+  if (sn.state) items.push(!sn.state.started ? `Market <b>not open</b> yet` : inPresale(sn) ? `Presale open · from <b>${fmtUsd(2000000n)}</b> per territory` : `Open market · takeovers are live`);
   if (sn.source === "live") S.events.slice(0, 8).forEach(e => { const s = sn.sectors[e.sectorId]; items.push(`<b>${label(s.code, e.territoryId - s.first)}</b> ${e.previousOwner ? "taken over" : "claimed"} · ${fmtUsd(e.priceUsd)}${e.ts ? " · " + ago(e.ts) : ""}`); });
   sn.sectors.forEach(s => { const n = sn.territories.filter(t => t.sectorId === s.id && t.owned).length; items.push(`${esc(s.name)} <b>${n}/${s.count}</b> owned`); });
   if (sn.source === "live") billboards(sn.territories).slice(0, 6).forEach(x => items.splice(2, 0, `Billboard ${label(sn.sectors[x.t.sectorId].code, x.t.index)} <b>${esc(x.b.name || x.b.message)}</b>`));

@@ -4,7 +4,7 @@ import { SPONSOR } from "../../config.js";
 
 export function explainSection() {
   const steps = [
-    ["Claim a territory", "Choose one of 256 territories. Presale prices start at $2."],
+    ["Claim a territory", "Choose one of 256 territories. Prices start at $4."],
     ["Hold it", "Territory holders share a reward drop every day at 02:00 UTC. Core and Prime tiles get a bigger share."],
     ["Get paid on takeover", "Another player can take your territory at a price 20% higher. You're credited 95% of that price."]
   ];

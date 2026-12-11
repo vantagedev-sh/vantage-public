@@ -94,7 +94,7 @@ async function askStartSale(hoursText) {
   const account = S.account, h = String(hoursText || "").trim();
   if (!/^\d+(\.\d+)?$/.test(h) || Number(h) < 1 / 60 || Number(h) > 720) return toast("error", "Check the length", "Enter a number of hours between 0.02 and 720."), false;
   const ok = await confirmDialog({ title: "Start a sale?", confirmText: "Start " + h + "-hour sale",
-    body: `<p>For ${esc(h)} hours unclaimed territories cost the presale price: Standard $2, Prime $3, Core $4. Takeover prices don't change. You can end the sale early from this page.</p>` });
+    body: `<p>For ${esc(h)} hours unclaimed territories cost the sale price: Standard $2, Prime $3, Core $4. Takeover prices don't change. You can end the sale early from this page.</p>` });
   return ok && S.account === account ? startSale(h) : false;
 }
 async function askEndSale() {
@@ -104,8 +104,8 @@ async function askEndSale() {
 /* Starting the presale is permanent and can't be repeated, so it is confirmed first. */
 async function askStartPresale() {
   const account = S.account;
-  const ok = await confirmDialog({ title: "Start the presale now?", confirmText: "Start presale", danger: true,
-    body: "<p>Territories open for claiming at once, up to 5 per wallet. Takeovers open when the presale ends. You can only do this once and it can't be undone.</p>" });
+  const ok = await confirmDialog({ title: "Open the market now?", confirmText: "Open the market", danger: true,
+    body: "<p>Territories can be bought at once at $4, $6 or $8, and takeovers open straight away. You can only do this once and it can't be undone.</p>" });
   if (ok && S.account === account) startPresale();
 }
 /* Going inside a territory. The page behind stays on the same territory, ready for buying. */

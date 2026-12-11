@@ -24,7 +24,7 @@ function balances(sn, a) {
 /* What this wallet would get from the pot as it stands. */
 function nextDrop(sn, a) {
   const st = sn.state; if (!a) return "";
-  if (!st.started) return `<p class="muted" style="margin-top:12px;font-size:12.5px">Reward drops begin after the presale, which hasn't started yet.</p>`;
+  if (!st.started) return `<p class="muted" style="margin-top:12px;font-size:12.5px">Reward drops begin after the market opens, which hasn't happened yet.</p>`;
   const mine = st.dropWeightTime > 0n ? st.rewardPot * a.dropWeightTime / st.dropWeightTime : 0n;
   return `<p class="muted" style="margin-top:12px;font-size:12.5px">Next reward drop in ${countdown(st.nextDrop - st.now)} (${when(st.nextDrop)}, 02:00 UTC). ${a.dropWeightTime === 0n ? "Hold a territory to start building your share." : st.rewardPot === 0n ? "Nothing is in the pot yet. The hours you hold still count if a deposit arrives before the drop." : `Your estimated share of the current pot: <b>${fmtEth(mine, 6)} ETH</b>, counting the time you've held since the last drop${a.weight > 0n ? " and assuming you keep your land until the next one" : ". You hold nothing now, but your earlier hours still count"}. It changes if the pot or ownership changes.`}</p>`;
 }

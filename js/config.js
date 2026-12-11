@@ -8,8 +8,8 @@
    ════════════════════════════════════════════════════════════════════ */
 export const CONFIG = {
   network: "mainnet",      // "testnet" (46630), "mainnet" (4663) or "local" (Anvil, 31337)
-  contract: "0xf54fa0809d1faff27655275cf23c3ecb64d88d11",            // e.g. "0x1234…" — your deployed VantageTerritories address
-  deployBlock: "135573313",         // block number the contract was deployed in, e.g. "1234567"
+  contract: "0x0eafdc8ce0789f65da2e65a16549544dd42b7dc1",            // e.g. "0x1234…" — your deployed VantageTerritories address
+  deployBlock: "135579491",         // block number the contract was deployed in, e.g. "1234567"
   sponsorBoard: "",        // optional: SponsorBoard address (paid sector billboards); empty hides the feature
   presaleDays: 1,          // how long the presale lasts on the deployed contract (fixed at deployment); used only for wording
   hiddenOutposts: [],    // optional: territory ids whose billboard text the site must not show, e.g. [12, 70]

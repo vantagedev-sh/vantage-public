@@ -1,6 +1,6 @@
 /* Refreshes on-chain data into state. */
 import { LEGACY, LIVE } from "../config.js";
-import { readLegacy } from "../chain/legacy.js";
+import { readLegacy, readLegacyPot } from "../chain/legacy.js";
 import { rpc } from "../chain/rpc.js";
 import { readAccount, readAdmin, readDropTimes, readEvents, readFounders, readMarket } from "../chain/market.js";
 import { S } from "../state.js";
@@ -18,6 +18,7 @@ export async function refresh() {
   if (S.snap) try { await readDropTimes(S.snap); } catch {}
   // Everyone who ever bought, plus the connected wallet and any profile being viewed.
   if (S.snap) try { S.founders = await readFounders([...S.events.map(e => e.buyer), ...(S.account ? [S.account] : []), ...(location.hash.match(/0x[0-9a-fA-F]{40}/g) || [])], S.snap.state.now >= S.snap.state.activationTime); } catch {}
+  if (LEGACY && (!S.legacyPot || Date.now() - S.legacyPot.at > 60000)) try { S.legacyPot = await readLegacyPot(); } catch {}
   await refreshAccount();
   render();
 }

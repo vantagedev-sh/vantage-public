@@ -12,7 +12,7 @@ export const SEL = {
   withdrawEth: "a0ef91df", claimRewards: "372500ab",
   // owner actions
   transferOwnership: "f2fde38b", treasury: "61d027b3", setPaused: "16c38b3c", depositReward: "5ec2dc8d",
-  startPresale: "04c98b2b",
+  startPresale: "04c98b2b", startSale: "0e3ab61d", endSale: "380d831b",
   // SponsorBoard
   admin: "f851a440", pricePerDay: "fd2b9cf1", ownersBps: "24993f7f", adCount: "9c89dcf3", getAds: "f1457557", credit: "d5d44d80", totalToOwners: "f38b0074", totalToAdmin: "179490b3",
   adRequest: "7914641f", adApprove: "b759f954", adReject: "b8adaa11", adCancel: "40e58ee5", adTakeDown: "86e63450", adWithdraw: "3ccfd60b", adSetTerms: "75abfede"

@@ -48,6 +48,13 @@ function controlsTab(sn) {
     panels.push(panel("Presale", st.started
       ? rows([["Started", when(st.startTime)], ["Takeovers open", when(st.activationTime)], ["Status", inPresale(sn) ? pill("good", "Presale running") : pill("", "Presale over")]])
       : `<p class="muted" style="font-size:13px;margin-bottom:12px">The presale hasn't started, so nobody can claim a territory yet. Starting it is permanent and can be done once.</p>${button("startpresale", "Start presale", 'data-act="startpresale"', "btn-primary")}` + note(`Takeovers open ${PRESALE_TEXT} after you press this, and the first reward drop is the first 02:00 UTC after that.`)));
+    if (st.started && st.hasSale) {
+      const live = st.saleEnd > st.now;
+      panels.push(panel("Sale", (live ? rows([["Status", pill("good", "Sale running")], ["Ends", when(st.saleEnd)]]) + `<div style="margin-top:12px">${button("endsale", "End sale now", 'data-act="endsale"', "btn-danger")}</div>`
+        : `<p class="muted" style="font-size:13px;margin-bottom:12px">No sale is running. A sale makes unclaimed territories cost the presale price for a set time.</p>`)
+        + form("sale", `<label>${live ? "Change the length (hours from now)" : "Length in hours"}<input name="saleHours" inputmode="decimal" autocomplete="off" value="${esc(S.drafts.saleHours ?? "24")}" placeholder="24"></label>` + button("sale", live ? "Restart with this length" : "Start sale", "", "btn-primary"))
+        + note("Standard $2, Prime $3, Core $4 while it runs. Owned territories and takeovers aren't affected. A tile bought in a sale still costs a full everyday price to take over.")));
+    }
     panels.push(panel("Acquisitions", `<p class="muted" style="font-size:13px;margin-bottom:12px">Currently <b>${sn.paused ? "paused" : "open"}</b>. Pausing never blocks withdrawals or reward claims.</p>${button("pause", sn.paused ? "Resume acquisitions" : "Pause acquisitions", `data-act="pause" data-value="${sn.paused ? 0 : 1}"`)}`));
   }
   if (S.adminData && eq(S.adminData.treasury, S.account) && a)

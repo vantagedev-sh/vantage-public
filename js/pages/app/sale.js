@@ -33,6 +33,9 @@ export function saleBanner(sn) {
   else if (inPresale(sn)) {
     title = "Presale";
     body = `Standard territories cost ${fmtUsd(standardUsd())}, Prime $3 and Core $4, up to ${PRESALE_LIMIT} per wallet. Takeovers open in ${countdown(st.activationTime - st.now)} (${when(st.activationTime)}). The first reward drop is ${when(st.nextDrop)} (02:00 UTC).${S.account && S.acct ? ` You've used ${S.acct.presaleClaims} of ${PRESALE_LIMIT}.` : ""}`;
+  } else if (st.saleEnd > st.now) {
+    title = "Sale";
+    body = `Unclaimed territories cost the presale price: Standard ${fmtUsd(standardUsd())}, Prime $3, Core $4. The sale ends in ${countdown(st.saleEnd - st.now)} (${when(st.saleEnd)}). Owned territories can still be taken over at their current price.`;
   } else {
     title = "Open market";
     body = `Unclaimed territories now cost double the presale price. Owned territories can be taken over at their current price. Next reward drop (02:00 UTC) in ${countdown(st.nextDrop - st.now)}.`;

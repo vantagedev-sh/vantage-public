@@ -4,7 +4,7 @@ import { S } from "./state.js";
 import { refresh, refreshAccount } from "./data/sync.js";
 import { connect, disconnect, ensureChain } from "./wallet/wallet.js";
 import { txError } from "./wallet/errors.js";
-import { cancelFlow, confirmAcquire, depositRewards, prepareAcquire, saveOutpost, setPaused, startPresale, transferOwnership, withdraw, adData, requestAd, decideAd, sponsorWithdraw, setAdTerms } from "./wallet/transactions.js";
+import { cancelFlow, confirmAcquire, depositRewards, prepareAcquire, saveOutpost, setPaused, startPresale, startSale, endSale, transferOwnership, withdraw, adData, requestAd, decideAd, sponsorWithdraw, setAdTerms } from "./wallet/transactions.js";
 import { toast } from "./ui/toast.js";
 import { go, route } from "./router.js";
 import { render } from "./render.js";
@@ -90,6 +90,17 @@ async function askDeposit(text) {
     body: "<p>This ETH is split between territory owners at the next 02:00 UTC drop, by weight and time held. None of it comes back to you, and it can't be undone. Check that your wallet shows the same amount.</p>" });
   return ok && S.account === account ? depositRewards(String(text || "").trim()) : false;
 }
+async function askStartSale(hoursText) {
+  const account = S.account, h = String(hoursText || "").trim();
+  if (!/^\d+(\.\d+)?$/.test(h) || Number(h) < 1 / 60 || Number(h) > 720) return toast("error", "Check the length", "Enter a number of hours between 0.02 and 720."), false;
+  const ok = await confirmDialog({ title: "Start a sale?", confirmText: "Start " + h + "-hour sale",
+    body: `<p>For ${esc(h)} hours unclaimed territories cost the presale price: Standard $2, Prime $3, Core $4. Takeover prices don't change. You can end the sale early from this page.</p>` });
+  return ok && S.account === account ? startSale(h) : false;
+}
+async function askEndSale() {
+  const ok = await confirmDialog({ title: "End the sale now?", confirmText: "End sale", danger: true, body: "<p>Unclaimed territories go back to their everyday price straight away.</p>" });
+  if (ok) endSale();
+}
 /* Starting the presale is permanent and can't be repeated, so it is confirmed first. */
 async function askStartPresale() {
   const account = S.account;
@@ -161,6 +172,7 @@ document.addEventListener("click", e => {
   else if (a === "clearhome") { if (!["sign", "pending"].includes(S.flow.kind)) { cancelFlow(); S.flow = { kind: "idle" }; } S.homeSel = null; render(); }
   else if (a === "mapview") { S.mapView = el.dataset.value; render(); }
   else if (a === "startpresale") askStartPresale();
+  else if (a === "endsale") askEndSale();
   else if (a === "pause") askPause(el.dataset.value === "1");
   else if (a === "admintab") { S.adminTab = el.dataset.value; render(); }
   else if (a === "export") downloadActivity();
@@ -191,6 +203,7 @@ document.addEventListener("submit", async e => {
 const ADMIN = {
   direct: d => askDeposit(d.calcEth),
   transfer: d => askTransfer(d.newOwner),
+  sale: d => askStartSale(d.saleHours),
   sponsor: d => askAd(d),
   adTerms: d => setAdTerms(d.adPrice, d.adShare)
 };

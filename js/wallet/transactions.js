@@ -148,6 +148,13 @@ export const setPaused = value => toGame("pause", ["setPaused", value ? 1 : 0], 
 function invalid(e) { toast("error", "Check the value", e.message); return false; }
 /** Owner only. Opens the presale now; takeovers open when it ends. */
 export const startPresale = () => toGame("startPresale", ["startPresale"], "Presale started");
+/** Owner only. Unclaimed territories cost the presale price for this many hours. */
+export function startSale(hoursText) {
+  const h = Number(hoursText);
+  if (!/^\d+(\.\d+)?$/.test(String(hoursText).trim()) || !(h >= 1 / 60 && h <= 720)) return invalid(new Error("Enter a length between 1 minute and 30 days (0.02 to 720 hours)."));
+  return toGame("sale", ["startSale", Math.round(h * 3600)], "Sale started");
+}
+export const endSale = () => toGame("sale", ["endSale"], "Sale ended");
 /** Open to anyone: adds ETH to the next drop for territory owners. */
 export async function depositRewards(textAmount) {
   let amount;

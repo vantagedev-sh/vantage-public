@@ -31,7 +31,7 @@ export async function readMarket() {
   const now = Number(BigInt(block.timestamp));
   const state = {
     startTime: Number(s[0]), activationTime: Number(s[1]), totalWeight: s[5], rewardPot: s[6], nextDrop: Number(s[7]),
-    periodStart: Number(s[9]), dropWeightTime: s[10], started: s[0] !== 0n, now
+    periodStart: Number(s[9]), dropWeightTime: s[10], saleEnd: Number(s[11] ?? 0n), hasSale: s.length > 11, started: s[0] !== 0n, now
   };
   const w = words(list), ow = words(outs), n = Number(W(w[1]));
   const territories = [];

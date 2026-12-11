@@ -1,0 +1,91 @@
+{
+  "sourceContract": "0xf4d1c64768d24ed6002dca33245b92dd226753a0",
+  "block": 135567330,
+  "paused": true,
+  "holders": [
+    {
+      "id": 0,
+      "owner": "0x75e5cb06239b552187a705308c58966e7d4b9fe1",
+      "oldNextUsd": 5760000,
+      "nextUsd": 5760000
+    },
+    {
+      "id": 1,
+      "owner": "0x75e5cb06239b552187a705308c58966e7d4b9fe1",
+      "oldNextUsd": 5760000,
+      "nextUsd": 5760000
+    },
+    {
+      "id": 6,
+      "owner": "0x466dd58403357e30328c7096ad9e1b6fe7357464",
+      "oldNextUsd": 4800000,
+      "nextUsd": 4800000
+    },
+    {
+      "id": 7,
+      "owner": "0x466dd58403357e30328c7096ad9e1b6fe7357464",
+      "oldNextUsd": 4800000,
+      "nextUsd": 4800000
+    },
+    {
+      "id": 27,
+      "owner": "0xe2f9ef31a2810e25d1382ae0704fdc615018965b",
+      "oldNextUsd": 6912000,
+      "nextUsd": 8000000
+    },
+    {
+      "id": 28,
+      "owner": "0xe2f9ef31a2810e25d1382ae0704fdc615018965b",
+      "oldNextUsd": 6912000,
+      "nextUsd": 8000000
+    },
+    {
+      "id": 29,
+      "owner": "0x5d0af056ddc172756928b05b5b850efa222686d4",
+      "oldNextUsd": 3600000,
+      "nextUsd": 6000000
+    },
+    {
+      "id": 35,
+      "owner": "0xe2f9ef31a2810e25d1382ae0704fdc615018965b",
+      "oldNextUsd": 6912000,
+      "nextUsd": 8000000
+    },
+    {
+      "id": 36,
+      "owner": "0xe2f9ef31a2810e25d1382ae0704fdc615018965b",
+      "oldNextUsd": 8294400,
+      "nextUsd": 8294400
+    },
+    {
+      "id": 37,
+      "owner": "0x5d0af056ddc172756928b05b5b850efa222686d4",
+      "oldNextUsd": 3600000,
+      "nextUsd": 6000000
+    },
+    {
+      "id": 62,
+      "owner": "0x8def659fea1e7d0f527d7ed5bcb57d652a9c40b6",
+      "oldNextUsd": 4800000,
+      "nextUsd": 4800000
+    },
+    {
+      "id": 63,
+      "owner": "0x8def659fea1e7d0f527d7ed5bcb57d652a9c40b6",
+      "oldNextUsd": 4800000,
+      "nextUsd": 4800000
+    },
+    {
+      "id": 128,
+      "owner": "0x1624db7b0da3934c2a3b4eb8ea7bc59253ac5ebd",
+      "oldNextUsd": 4800000,
+      "nextUsd": 4800000
+    },
+    {
+      "id": 129,
+      "owner": "0x1624db7b0da3934c2a3b4eb8ea7bc59253ac5ebd",
+      "oldNextUsd": 4800000,
+      "nextUsd": 4800000
+    }
+  ]
+}

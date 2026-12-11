@@ -160,7 +160,7 @@ contract VantageTerritoriesTest {
         uint256 cost = buy(ALICE, STANDARD);
         eq(game.ethCredit(TREASURY), cost);
         eq(game.rewardPot(), 0);
-        eq(game.priceUsdOf(STANDARD), 2.4e6);
+        eq(game.priceUsdOf(STANDARD), 4e6);
     }
 
     function testPresaleBlocksTakeoverUntilExactActivation() public {
@@ -203,8 +203,8 @@ contract VantageTerritoriesTest {
         vm.warp(game.activationTime());
         feed.setPrice(4000e8);
         (usd, afterWei) = game.quote(STANDARD);
-        eq(usd, 2.4e6);
-        eq(afterWei, 0.0006 ether);
+        eq(usd, 4e6);
+        eq(afterWei, 0.001 ether); // $4 at $4,000 per ETH
     }
 
     function testBadOrStalePriceBlocksBuying() public {
@@ -292,12 +292,12 @@ contract VantageTerritoriesTest {
         uint256 first = buy(ALICE, STANDARD);
         vm.warp(game.activationTime());
         uint256 cost = buy(BOB, STANDARD);
-        eq(cost, first * 12 / 10);
+        eq(cost, first * 2); // a presale tile costs a full everyday price to take over
         uint256 fee = cost * 5 / 100;
         eq(game.ethCredit(ALICE), cost - fee);
         eq(game.rewardPot(), fee * 80 / 100);
         eq(game.ethCredit(TREASURY), first + fee - fee * 80 / 100);
-        eq(game.priceUsdOf(STANDARD), 2.88e6);
+        eq(game.priceUsdOf(STANDARD), 4.8e6);
     }
 
     function testDropPaysHoldersInEth() public {
@@ -422,5 +422,170 @@ contract VantageTerritoriesTest {
         eq(game.weightOf(ALICE), 0);
         eq(game.weightOf(BOB), 100);
         eq(game.totalWeight(), 100);
+    }
+
+    // ───────── first-takeover floor ─────────
+    function testPresaleTileCostsAFreshPriceToTakeOver() public {
+        start();
+        buy(ALICE, CORE); // claimed at $4
+        eq(game.priceUsdOf(CORE), 8e6); // not $4.80: the everyday claim price
+        vm.warp(game.activationTime());
+        eq(game.priceUsdOf(CORE), 8e6);
+        buy(BOB, CORE);
+        eq(game.priceUsdOf(CORE), 9.6e6); // then +20% as usual
+        // The founder is paid 95% of the full price.
+        near(game.ethCredit(ALICE), 0.004 ether * 95 / 100, 2);
+    }
+
+    function testTilesClaimedAfterThePresaleStepNormally() public {
+        activate();
+        buy(ALICE, STANDARD); // $4 at the everyday price
+        eq(game.priceUsdOf(STANDARD), 4.8e6);
+    }
+
+    // ───────── sales ─────────
+    function testOwnerStartsAndEndsASale() public {
+        activate();
+        eq(game.priceUsdOf(STANDARD), 4e6);
+        vm.prank(ALICE);
+        vm.expectRevert(VT.NotOwner.selector);
+        game.startSale(1 days);
+        vm.expectRevert(VT.BadSale.selector);
+        game.startSale(59);
+        vm.expectRevert(VT.BadSale.selector);
+        game.startSale(31 days);
+        vm.expectRevert(VT.NoSale.selector);
+        game.endSale();
+
+        game.startSale(1 days);
+        require(game.saleActive(), "active");
+        eq(game.getState().saleEnd, block.timestamp + 1 days);
+        eq(game.priceUsdOf(STANDARD), 2e6);
+        eq(game.priceUsdOf(PRIME), 3e6);
+        eq(game.priceUsdOf(CORE), 4e6);
+
+        game.endSale();
+        require(!game.saleActive(), "ended");
+        eq(game.priceUsdOf(STANDARD), 4e6);
+    }
+
+    function testSaleEndsByItself() public {
+        activate();
+        game.startSale(1 days);
+        vm.warp(block.timestamp + 1 days - 1);
+        eq(game.priceUsdOf(STANDARD), 2e6);
+        vm.warp(block.timestamp + 1);
+        eq(game.priceUsdOf(STANDARD), 4e6);
+    }
+
+    function testSaleCanBeRestartedWithANewEnd() public {
+        activate();
+        game.startSale(1 days);
+        game.startSale(3 days);
+        vm.warp(block.timestamp + 2 days);
+        eq(game.priceUsdOf(STANDARD), 2e6);
+    }
+
+    function testSaleNeedsAStartedGame() public {
+        vm.expectRevert(VT.NotStarted.selector);
+        game.startSale(1 days);
+    }
+
+    function testSaleDoesNotCheapenTakeoversAndLeavesAFloor() public {
+        activate();
+        buy(ALICE, STANDARD); // $4, next $4.80
+        game.startSale(1 days);
+        eq(game.priceUsdOf(STANDARD), 4.8e6); // owned tiles keep their price
+        buy(BOB, 1); // claimed at the sale price, $2
+        eq(game.priceUsdOf(1), 4e6); // and costs a fresh price to take
+        game.endSale();
+        eq(game.priceUsdOf(1), 4e6);
+    }
+
+    function testSalePriceHasNoWalletLimit() public {
+        activate();
+        game.startSale(1 days);
+        for (uint256 i; i < 7; i++) buy(ALICE, i);
+        eq(game.weightOf(ALICE) > 0 ? 1 : 0, 1);
+    }
+
+    // ───────── import ─────────
+    function importOne(uint256 id, address who, uint256 price) internal {
+        uint256[] memory ids = new uint256[](1);
+        address[] memory owners = new address[](1);
+        uint256[] memory prices = new uint256[](1);
+        ids[0] = id;
+        owners[0] = who;
+        prices[0] = price;
+        game.importTerritories(ids, owners, prices);
+    }
+
+    function testImportGivesTilesAndWeight() public {
+        uint256[] memory ids = new uint256[](3);
+        address[] memory owners = new address[](3);
+        uint256[] memory prices = new uint256[](3);
+        ids[0] = CORE; owners[0] = ALICE; prices[0] = 8e6;
+        ids[1] = CORE + 1; owners[1] = ALICE; prices[1] = 8.5e6; // neighbours, so a pair bonus
+        ids[2] = STANDARD; owners[2] = BOB; prices[2] = 4.8e6;
+        game.importTerritories(ids, owners, prices);
+        eq(game.weightOf(ALICE), 300 + 300 + 2 * 10); // two Core tiles, one adjacent pair
+        eq(game.weightOf(BOB), 100);
+        eq(game.totalWeight(), 300 + 300 + 20 + 100);
+        eq(game.priceUsdOf(CORE + 1), 8.5e6);
+        VT.Territory[] memory t = game.getTerritories(CORE, 2);
+        require(t[0].owner == ALICE && t[1].owner == ALICE, "owners");
+    }
+
+    function testImportRulesAndLock() public {
+        vm.prank(ALICE);
+        vm.expectRevert(VT.NotOwner.selector);
+        game.finishImport();
+        vm.expectRevert(VT.BadImport.selector);
+        importOne(CORE, ALICE, 7.9e6); // below the everyday price of $8
+        vm.expectRevert(VT.BadImport.selector);
+        importOne(256, ALICE, 9e6);
+        vm.expectRevert(VT.BadImport.selector);
+        importOne(CORE, address(0), 9e6);
+        importOne(CORE, ALICE, 8e6);
+        vm.expectRevert(VT.AlreadyImported.selector);
+        importOne(CORE, BOB, 8e6);
+
+        game.finishImport();
+        require(game.importClosed(), "closed");
+        vm.expectRevert(VT.ImportIsClosed.selector);
+        importOne(STANDARD, BOB, 4e6);
+        vm.expectRevert(VT.ImportIsClosed.selector);
+        game.finishImport();
+    }
+
+    function testStartingThePresaleClosesTheImport() public {
+        importOne(STANDARD, ALICE, 4e6);
+        start();
+        require(game.importClosed(), "closed");
+        vm.expectRevert(VT.ImportIsClosed.selector);
+        importOne(1, BOB, 4e6);
+    }
+
+    function testImportedHoldersEarnRewardsAndCanBeTakenOver() public {
+        importOne(STANDARD, ALICE, 4e6);
+        start();
+        vm.warp(game.activationTime());
+        // Takeover at the imported price pays the imported holder.
+        buy(BOB, STANDARD);
+        near(game.ethCredit(ALICE), 0.002 ether * 95 / 100, 2);
+        eq(game.weightOf(ALICE), 0);
+        eq(game.weightOf(BOB), 100);
+    }
+
+    function testImportedHolderGetsRewardShare() public {
+        importOne(STANDARD, ALICE, 4e6);
+        start();
+        vm.warp(game.activationTime());
+        buy(BOB, 1); // someone else holds a tile too
+        game.depositReward{value: 1 ether}();
+        vm.warp(game.nextDrop() + 1);
+        game.processDrop();
+        near(game.earned(ALICE), 0.5 ether, 1e12);
+        near(game.earned(BOB), 0.5 ether, 1e12);
     }
 }

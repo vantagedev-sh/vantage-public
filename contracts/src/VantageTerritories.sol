@@ -60,6 +60,7 @@ contract VantageTerritories {
         uint256 paused;
         uint256 periodStart; // holding time counts from here to nextDrop
         uint256 dropWeightTime; // everyone's weight x seconds at nextDrop, if nothing changes
+        uint256 saleEnd; // end of the running sale, or 0 / a past time when there is none
     }
 
     struct Account {
@@ -89,6 +90,8 @@ contract VantageTerritories {
     address public owner;
     bool public paused;
     address public booster; // optional contract that may boost tiles (the planned gacha). Set once.
+    uint256 public saleEnd; // unclaimed tiles sell at the presale price until this time
+    bool public importClosed; // the one-time holder import is over (see importTerritories)
 
     mapping(uint256 => Territory) private _territories;
     mapping(uint256 => Outpost) private _outposts;
@@ -135,6 +138,10 @@ contract VantageTerritories {
     event BoostSet(uint256 indexed territoryId, uint256 bps);
     event PausedSet(bool paused);
     event BoosterSet(address indexed booster);
+    event SaleStarted(uint256 endsAt);
+    event SaleEnded();
+    event TerritoryImported(uint256 indexed territoryId, address indexed owner, uint256 nextPriceUsd);
+    event ImportFinished();
     event OwnershipTransferred(address indexed from, address indexed to);
 
     // ───────────────────────── Errors ─────────────────────────
@@ -158,6 +165,11 @@ contract VantageTerritories {
     error NotBooster();
     error BoosterAlreadySet();
     error BadBoost();
+    error BadSale();
+    error NoSale();
+    error ImportIsClosed();
+    error BadImport();
+    error AlreadyImported();
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
@@ -186,6 +198,7 @@ contract VantageTerritories {
     ///         later, and the first drop is the first 02:00 UTC after that.
     function startPresale() external onlyOwner {
         if (startTime != 0) revert AlreadyStarted();
+        _closeImport();
         startTime = block.timestamp;
         activationTime = block.timestamp + presaleDuration;
         nextDrop = dropAfter(activationTime);
@@ -199,11 +212,24 @@ contract VantageTerritories {
         return startTime == 0 || block.timestamp < activationTime;
     }
 
-    /// @notice What an unclaimed territory costs in dollars: $2, $3 or $4 by tier, doubled once
-    ///         takeovers open.
+    /// @notice True while the owner's sale is running.
+    function saleActive() public view returns (bool) {
+        return block.timestamp < saleEnd;
+    }
+
+    /// @notice What an unclaimed territory costs in dollars: $2, $3 or $4 by tier during the presale
+    ///         or a sale, and double that otherwise.
     function claimPriceUsd(uint256 id) public view returns (uint256) {
-        uint256 dollars = baseWeightOf(id) / STANDARD_WEIGHT + 1; // weights 100, 200, 300 -> $2, $3, $4
-        return dollars * USD * (inPresale() ? 1 : AFTER_PRESALE_MULTIPLIER);
+        return _tierDollars(id) * USD * (inPresale() || saleActive() ? 1 : AFTER_PRESALE_MULTIPLIER);
+    }
+
+    /// @notice The everyday price of an unclaimed territory, with no presale or sale discount.
+    function fullClaimPriceUsd(uint256 id) public pure returns (uint256) {
+        return _tierDollars(id) * USD * AFTER_PRESALE_MULTIPLIER;
+    }
+
+    function _tierDollars(uint256 id) private pure returns (uint256) {
+        return baseWeightOf(id) / STANDARD_WEIGHT + 1; // weights 100, 200, 300 -> $2, $3, $4
     }
 
     /// @notice What the next buyer pays, in dollars.
@@ -260,6 +286,11 @@ contract VantageTerritories {
         _moveWeight(id, prev, msg.sender);
 
         uint256 nextUsd = usd * (BPS + PRICE_STEP_BPS) / BPS;
+        // A tile bought at a presale or sale price is never cheaper to take than a fresh one.
+        if (prev == address(0)) {
+            uint256 floorUsd = fullClaimPriceUsd(id);
+            if (nextUsd < floorUsd) nextUsd = floorUsd;
+        }
         t.owner = msg.sender;
         t.priceUsd = uint96(nextUsd);
         t.count += 1;
@@ -520,6 +551,64 @@ contract VantageTerritories {
         emit PausedSet(value);
     }
 
+    /// @notice Opens a sale: unclaimed tiles cost the presale price until `duration` seconds from now.
+    ///         Takeovers are not affected. Calling it again replaces the end time.
+    function startSale(uint256 duration) external onlyOwner {
+        if (startTime == 0) revert NotStarted();
+        if (duration < 1 minutes || duration > 30 days) revert BadSale();
+        saleEnd = block.timestamp + duration;
+        emit SaleStarted(saleEnd);
+    }
+
+    /// @notice Ends the running sale straight away.
+    function endSale() external onlyOwner {
+        if (!saleActive()) revert NoSale();
+        saleEnd = block.timestamp;
+        emit SaleEnded();
+    }
+
+    /// @notice One-time setup of a new deployment: gives territories to the wallets that held them
+    ///         on an earlier contract. It works only before the presale starts, and stops for good
+    ///         when finishImport() is called or the presale starts. Each tile's next price must be at
+    ///         least the everyday claim price.
+    function importTerritories(uint256[] calldata ids, address[] calldata owners, uint256[] calldata nextPricesUsd)
+        external
+        onlyOwner
+    {
+        if (importClosed) revert ImportIsClosed();
+        if (ids.length != owners.length || ids.length != nextPricesUsd.length) revert BadImport();
+        for (uint256 i; i < ids.length; i++) {
+            uint256 id = ids[i];
+            address to = owners[i];
+            uint256 price = nextPricesUsd[i];
+            if (id >= TERRITORY_COUNT || to == address(0) || price > type(uint96).max) revert BadImport();
+            if (price < fullClaimPriceUsd(id)) revert BadImport();
+            Territory storage t = _territories[id];
+            if (t.owner != address(0)) revert AlreadyImported();
+            // Nothing has started counting rewards yet, so weight is simply added.
+            uint256 gained = baseWeightOf(id) + 2 * NEIGHBOR_WEIGHT * _ownedNeighbors(id, to);
+            weightOf[to] += gained;
+            totalWeight += gained;
+            t.owner = to;
+            t.priceUsd = uint96(price);
+            t.count = 1;
+            t.since = uint40(block.timestamp);
+            emit TerritoryImported(id, to, price);
+        }
+    }
+
+    /// @notice Permanently closes the import.
+    function finishImport() external onlyOwner {
+        if (importClosed) revert ImportIsClosed();
+        _closeImport();
+    }
+
+    function _closeImport() private {
+        if (importClosed) return;
+        importClosed = true;
+        emit ImportFinished();
+    }
+
     /// @notice Permanent. Names the one contract allowed to boost tiles.
     function setBooster(address to) external onlyOwner {
         if (booster != address(0)) revert BoosterAlreadySet();
@@ -543,6 +632,7 @@ contract VantageTerritories {
         s.maxPriceAge = maxPriceAge;
         s.totalWeight = totalWeight;
         s.paused = paused ? 1 : 0;
+        s.saleEnd = saleEnd;
         if (startTime == 0) {
             s.rewardPot = rewardPot;
         } else if (block.timestamp < nextDrop) {

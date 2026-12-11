@@ -29,5 +29,7 @@ export const RPC_URL = CONFIG.rpcUrl || NET.rpc;
 export const CONTRACT = /^0x[0-9a-fA-F]{40}$/.test(CONFIG.contract) ? CONFIG.contract.toLowerCase() : null;
 export const DEPLOY_BLOCK = /^\d+$/.test(CONFIG.deployBlock) ? BigInt(CONFIG.deployBlock) : null;
 export const LIVE = !!CONTRACT;
+/* The previous mainnet contract. Its holders were carried over, but ETH and rewards they had already earned stay there. */
+export const LEGACY = CONFIG.network === "mainnet" ? "0xf4d1c64768d24ed6002dca33245b92dd226753a0" : null;
 export const PRESALE_TEXT = Number(CONFIG.presaleDays) === 1 ? "1 day" : (Number(CONFIG.presaleDays) || 2) + " days";
 export const SPONSOR = LIVE && /^0x[0-9a-fA-F]{40}$/.test(CONFIG.sponsorBoard) ? CONFIG.sponsorBoard.toLowerCase() : null;

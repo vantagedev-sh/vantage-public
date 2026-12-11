@@ -1,5 +1,6 @@
 /* Refreshes on-chain data into state. */
-import { LIVE } from "../config.js";
+import { LEGACY, LIVE } from "../config.js";
+import { readLegacy } from "../chain/legacy.js";
 import { rpc } from "../chain/rpc.js";
 import { readAccount, readAdmin, readDropTimes, readEvents, readFounders, readMarket } from "../chain/market.js";
 import { S } from "../state.js";
@@ -38,5 +39,6 @@ export async function refreshAccount() {
       S.acct = a;
     }
   } catch {}
+  if (LEGACY) try { const account = S.account, l = await readLegacy(account); if (account === S.account) S.legacy = l; } catch {}
   if (LIVE) await refreshAdmin();
 }

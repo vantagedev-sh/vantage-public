@@ -4,7 +4,7 @@ import { S } from "./state.js";
 import { refresh, refreshAccount } from "./data/sync.js";
 import { connect, disconnect, ensureChain } from "./wallet/wallet.js";
 import { txError } from "./wallet/errors.js";
-import { cancelFlow, confirmAcquire, depositRewards, prepareAcquire, saveOutpost, setPaused, startPresale, startSale, endSale, transferOwnership, withdraw, adData, requestAd, decideAd, sponsorWithdraw, setAdTerms } from "./wallet/transactions.js";
+import { cancelFlow, confirmAcquire, depositRewards, prepareAcquire, saveOutpost, setPaused, startPresale, startSale, endSale, withdrawLegacy, transferOwnership, withdraw, adData, requestAd, decideAd, sponsorWithdraw, setAdTerms } from "./wallet/transactions.js";
 import { toast } from "./ui/toast.js";
 import { go, route } from "./router.js";
 import { render } from "./render.js";
@@ -172,6 +172,7 @@ document.addEventListener("click", e => {
   else if (a === "clearhome") { if (!["sign", "pending"].includes(S.flow.kind)) { cancelFlow(); S.flow = { kind: "idle" }; } S.homeSel = null; render(); }
   else if (a === "mapview") { S.mapView = el.dataset.value; render(); }
   else if (a === "startpresale") askStartPresale();
+  else if (a === "legacy") withdrawLegacy(el.dataset.kind);
   else if (a === "endsale") askEndSale();
   else if (a === "pause") askPause(el.dataset.value === "1");
   else if (a === "admintab") { S.adminTab = el.dataset.value; render(); }

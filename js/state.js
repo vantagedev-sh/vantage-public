@@ -7,5 +7,5 @@ export const S = {
   events: [], evLoading: LIVE, evErr: null,
   account: null, chainId: null, balance: null, provider: null, acct: null, drafts: {}, homeSel: null, cubeFilter: "all", mapView: "cube", adminTab: "overview", adminData: null, founders: new Map(),
   selected: null, sector: null, metric: "territories", actFilter: "all", actSector: "all", actShown: 50,
-  flow: { kind: "idle" }, wd: { kind: "idle" }, navOpen: false
+  flow: { kind: "idle" }, wd: { kind: "idle" }, legacy: null, navOpen: false
 };

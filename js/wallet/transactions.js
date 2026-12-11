@@ -1,5 +1,6 @@
 /* Acquire, withdraw, outpost and faucet transaction flows. */
-import { CONTRACT } from "../config.js";
+import { CONTRACT, LEGACY } from "../config.js";
+import { LEGACY_SEL } from "../chain/legacy.js";
 import { SEL, TOPIC_ACQUIRED } from "../chain/abi.js";
 import { eq, parseUnits, utf8Hex, parsePercent } from "../lib/format.js";
 import { W, call, pad, padAddr, rpc, words } from "../chain/rpc.js";
@@ -113,6 +114,12 @@ async function simpleTx(kind, tx, done) {
 export function withdraw(kind) {
   const done = { withdrawEth: "ETH withdrawn", claimRewards: "Rewards claimed" }[kind];
   return done ? simpleTx(kind, { to: CONTRACT, data: "0x" + SEL[kind] }, done) : false;
+}
+
+/** The previous contract. kind: "withdrawEth" | "claimRewards" */
+export function withdrawLegacy(kind) {
+  const done = { withdrawEth: "ETH withdrawn from the old contract", claimRewards: "Rewards claimed from the old contract" }[kind];
+  return done && LEGACY ? simpleTx("legacy" + kind, { to: LEGACY, data: "0x" + LEGACY_SEL[kind] }, done) : false;
 }
 
 export function saveOutpost(id, style, name, message) {

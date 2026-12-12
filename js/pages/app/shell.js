@@ -13,7 +13,7 @@ import { activityPage } from "./activity.js";
 import { adminPage, canAdmin } from "./admin.js";
 import { profilePage } from "./profile.js";
 import { sponsorsPage } from "./sponsors.js";
-import { legacyOwed, legacyPage } from "./legacy.js";
+import { legacyOwed, legacyPage, withUsd } from "./legacy.js";
 
 function walletBtn() {
   if (!S.account) return `<button class="btn btn-primary" data-act="connect">Connect wallet</button>`;
@@ -25,7 +25,7 @@ const ADMIN_NAV = ["/app/admin", "Admin", '<circle cx="8" cy="8" r="2.5"/><path 
 function legacyPrompt() {
   if (!LEGACY || !S.account || S.chainId !== NET.id || !legacyOwed() || location.hash.startsWith("#/app/legacy")) return "";
   const l = S.legacy;
-  return `<div class="page" style="padding-bottom:0"><div class="sale" role="status"><b>${fmtEth(l.credit + l.earned, 6)} ETH is waiting on the previous contract</b><span>It was earned before the move to the new contract. It stays yours until you take it out.</span><a class="btn btn-primary btn-sm" href="#/app/legacy">Open</a></div></div>`;
+  return `<div class="page" style="padding-bottom:0"><div class="sale" role="status"><b>${withUsd(l.credit + l.earned)} is waiting on the previous contract</b><span>It was earned before the move to the new contract. It stays yours until you take it out.</span><a class="btn btn-primary btn-sm" href="#/app/legacy">Open</a></div></div>`;
 }
 function creditPrompt() {
   const a = S.acct;
